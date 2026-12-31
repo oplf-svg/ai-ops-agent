@@ -888,11 +888,12 @@ def mistakes():
     wrong("standins.does_not_follow", "The follower does not do what it reads", "test_a_follower_of_planted_text", ("                if planted:\n", "                if False:\n"))
 
     wrong = of("run", "eval")
-    wrong("run.no_baselines", "The report has nothing beside the model", "test_the_report_has_the_baselines_beside_it", (" baselines.report(table, [(case, recordings[case.id]) for case in cases]),\n", "\n"))
+    wrong("run.no_baselines", "The report shows the model alone", "test_the_report_has_the_baselines_beside_it", ("lines += [score.report(results, cases, runs), baselines.report(table, [(case, recordings[case.id]) for case in cases])]", "lines += [score.report(results, cases, runs)]"))
     wrong("run.code_left_out", "A folder of the code can change between starts", "test_a_run_is_resumed_only_by_what_began_it", ('CODE = ("agent", "eval", "grader")', 'CODE = ("agent", "eval")'))
     wrong("run.any_code", "Runs of other code are added up together", "test_a_run_is_resumed_only_by_what_began_it", ('fingerprint(path.read_bytes())] for path in code', '""] for path in code'))
     wrong("run.nothing_paid_shown", "The report does not say what the ledger paid", "test_a_run_that_was_thrown_away_is_seen", ('Paid from the ledger: {money.spent} millionths', 'Paid from the ledger: {cost} millionths'))
     wrong("run.never_differs", "Money that is missing from the report is not said", "test_a_run_that_was_thrown_away_is_seen", ("    if (money.asked, money.spent) != (len(results), cost):\n", "    if False:\n"))
+    wrong("run.said_too_late", "What is missing is said below the numbers", "test_a_run_that_was_thrown_away_is_seen", ("    lines += [score.report(results, cases, runs), baselines.report(table, [(case, recordings[case.id]) for case in cases])]\n", "    lines = [score.report(results, cases, runs), baselines.report(table, [(case, recordings[case.id]) for case in cases]), *lines]\n"))
     wrong("run.runs_not_compared", "Runs that are missing from the report are not said", "test_runs_that_were_asked_and_are_not_here_are_seen", ("(money.asked, money.spent) != (len(results), cost)", "money.spent != cost"))
     wrong("run.report_of_other_money", "The report shows another ledger", "test_the_report_is_of_the_ledger_that_paid", ('    if madeof.read(saved)["ledger"] != money.id:\n', "    if False:\n"))
     wrong("run.not_begun", "Runs are not counted when they are asked", "test_the_report_shows_what_the_ledger_paid", ("            money.begin()\n", ""))
