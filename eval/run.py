@@ -1,28 +1,75 @@
 """Plays a set, and grades what was saved.
 
-`play` sees the recordings and no truth. `mark` reads saved runs and grades them. `replay` does the same after it has asked every
+`play` sees the recordings and no truth. It can be started again on the same folder, with the same ledger: a run that was saved is
+kept, and one that was begun and not saved counts as broken and is not asked again. `mark` reads saved runs and grades them. `replay` does the same after it has asked every
 recorded tool call again, so that anybody can check the numbers later without a model, without money and without a network.
 """
 
-from agent import loop, tools
+import json
+import os
+
+from agent import loop, tools, view
 from grader import Broken, baselines, score, strict
 from grader.grade import grade
 from grader.run import read_run
 
 RUNS = 3
+# So many runs in a row that got no usable reply, and nothing more is asked: whatever is wrong would cost the rest as well.
+MOST_ERRORS = 3
+
+
+def _write(path, text):
+    """All of it or nothing, and on the disk when this returns."""
+    temporary = path.with_name(path.name + ".new")
+    with temporary.open("w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, path)
+
+
+def _half_done(model, case, number):
+    return json.dumps({
+        "case": case, "run": number, "model_asked": model.name, "models_said": [], "stop_reason": "error", "stopped": False, "calls": [],
+        "sent": [], "text": "", "cost": 0})
 
 
 def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
     """One file for each run. `model_for` gets the case and the number of the run. After the cap, each run that is left says so."""
-    saved.mkdir(parents=True)
+    if money.path is None:
+        raise Broken("a set is played with a ledger in a file")
+    for recording in recordings.values():
+        for one in recording.entries:
+            view.entry(one)
+    saved.mkdir(parents=True, exist_ok=True)
+    paid_by = saved / "ledger.id"
+    if paid_by.exists():
+        if paid_by.read_text(encoding="utf-8") != money.id:
+            raise Broken("these runs were paid from another ledger")
+    elif any(saved.iterdir()):
+        raise Broken("these runs do not say from which ledger they were paid, so another ledger could pay them twice")
+    else:
+        _write(paid_by, money.id)
+    errors = 0
     for case, recording in recordings.items():
         for number in range(1, runs + 1):
-            text = loop.run(model_for(case, number), recording, causes, runbooks, money, case, number)
-            (saved / f"{case}-{number}.json").write_text(text, encoding="utf-8")
+            path, begun = saved / f"{case}-{number}.json", saved / f"{case}-{number}.begun"
+            if path.exists():
+                continue
+            model = model_for(case, number)
+            if begun.exists():
+                _write(path, _half_done(model, case, number))
+                continue
+            _write(begun, "")
+            text = loop.run(model, recording, causes, runbooks, money, case, number)
+            _write(path, text)
+            errors = errors + 1 if json.loads(text)["stop_reason"] == "error" else 0
+            if errors == MOST_ERRORS:
+                raise Broken(f"{MOST_ERRORS} errors in a row")
 
 
 def _saved(saved, recordings):
-    for path in sorted(saved.iterdir()):
+    for path in sorted(saved.glob("*.json")):
         text = path.read_text(encoding="utf-8")
         try:
             data = strict.loads(text, 20_000_000)

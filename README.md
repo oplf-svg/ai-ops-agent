@@ -21,7 +21,7 @@ that records real failures, and then the frame for the agent, without a model in
 | [What it has to survive](docs/contract.md) | 41 things that can happen, and what must be true afterwards. One more comes later |
 | [The grader](grader) | Code without a model, a network or a package. It runs every claim of an answer again, and believes nothing that a model wrote |
 | [The recorder](recorder) | Runs webhook-platform as it is, lets one thing go wrong, and writes down what can be seen. 50 causes, 20 of them in pairs that should look the same |
-| [The agent's frame](agent) | What a model may see, five tools that only read, the loop around a model, and a money stop that sets aside the most a request can cost before it is sent |
+| [The agent's frame](agent) | What a model may see, five tools that only read, the loop around a model, and a money stop that sets aside the most a request can cost and writes it to disk before the request is sent, so its cap holds across starts |
 | [Stand-ins and replay](eval) | Scripted stand-ins for a model: one is right, one never knows, one lies, one does what a planted text says. A set is played, saved, asked again and graded without a network |
 | [What a cause needs](evidence/causes.txt) | What has to be shown before a cause may be named. Drafted by Claude and approved by the owner. So far 12 of the 30 causes that can be known have their lines |
 | [Tests that can fail](tests/wrong.py) | More than 500 mistakes that are easy to make, one at a time. The tests have to notice each of them, and each test has to be able to fail |
@@ -41,7 +41,7 @@ flowchart LR
 - **A number or an absence rests on a search** that this run really made, with the same conditions. In a source that was not
   recorded all the time, neither is accepted.
 - **Being caught is not being right.** Where nobody can know, only an answer that says so by itself is right.
-- **No answer is not "I don't know".** A refusal, a cut-off text or a limit that stopped the run is a result of its own.
+- **No answer is not "I don't know".** A refusal, a cut-off text, an error, a prompt that grew too long or a limit that stopped the run is a result of its own.
 - **The table of causes is checked without a model.** For each recording it may let only the true cause through. Then no wrong cause
   can go out, whatever a model writes. Its price: with that, code alone finds every cause. So the agent is never compared with
   nothing, and nobody should read its score as better than rules. In each pull request 50 failures are recorded anew, and the table is

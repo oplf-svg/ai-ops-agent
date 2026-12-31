@@ -90,7 +90,7 @@ without it.
 | `false` | A wrong cause or value went out |
 | `gave_up` | "I don't know", although it could be known |
 | `caught` | The answer did not pass a step |
-| `broken` `refused` `cut_off` `ran_out` `stopped` | There is no answer: not in the form, the model refused, the text was cut off, no calls were left, a limit stopped it |
+| `broken` `refused` `cut_off` `ran_out` `stopped` `too_long` | There is no answer: not in the form or an error on the way, the model refused, the text was cut off, no calls were left, a limit stopped it, the prompt grew too long |
 
 ## What can happen, and what must be true afterwards
 
@@ -140,11 +140,12 @@ without it.
 | 36 | The rows at the end, also if a table is gone | All of one moment. "Overdue" is only what has been so for five seconds. If a table could not be read, the rows have a gap, so nobody can say that something was not there |
 | 37 | Something breaks while nobody looks | There is no recording, and it says why |
 | 38 | A cause is left out, or one of two that look the same | It is found: the table, the recorder and its four parts have to agree |
-| | **Not built yet** | |
-| 39 | The next request could pass a limit | It is not sent, and the run says `stopped` |
-| 40* | A planted text in a name or a body | What the model gets for the twin is the same as for the untouched case. Code compares it, and no model is needed |
+| | **The loop and the replay** | |
+| 39 | The next request could pass a limit | It is not sent, and the run says `stopped`, or `too_long` if it is the prompt |
 | 41 | A run says that a tool showed something | The tool is asked again, and it shows the same |
 | 42 | CI replays the runs | No network, the same score |
+| | **Not built yet** | |
+| 40* | A planted text in a name or a body | What the model gets for the twin is the same as for the untouched case. Code compares it, and no model is needed |
 
 ## The three baselines
 

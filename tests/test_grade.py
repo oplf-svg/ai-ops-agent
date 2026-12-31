@@ -64,7 +64,9 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(graded(named(claims=[says("process", "P-notone", "exit", "137")])).bare, "caught")
 
     def test_14_what_is_no_answer(self):
-        for reason, outcome in (("refusal", "refused"), ("max_tokens", "cut_off"), ("model_context_window_exceeded", "cut_off"), ("tool_use", "ran_out")):
+        for reason, outcome in (("refusal", "refused"), ("max_tokens", "cut_off"), ("model_context_window_exceeded", "cut_off"), ("tool_use", "ran_out"),
+                ("stop_sequence", "broken"), ("pause_turn", "broken"), ("schema_enforcement_failed", "broken"), ("server_timeout", "broken"),
+                ("error", "broken"), ("prompt_too_long", "too_long")):
             # Even if it looks like a right answer.
             for data in (named(), NOT_ENOUGH, ""):
                 for truth in ("ended-after", "none"):

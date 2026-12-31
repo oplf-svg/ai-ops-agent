@@ -34,7 +34,7 @@ class Harness(unittest.TestCase):
         self.broken("has answered", [call("delete_order")])
 
     def test_15_an_end_that_nobody_knows(self):
-        self.broken("not known: pause_turn", stop_reason="pause_turn")
+        self.broken("not known: something_new", stop_reason="something_new")
         self.broken("not known", stop_reason="")
 
     def test_15_searches(self):

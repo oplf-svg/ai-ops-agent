@@ -63,6 +63,11 @@ def _given(name, data):
     return data
 
 
+def _word_of(field, written):
+    """A word of a list, also with capitals: some models write them so. Only letters of ASCII, because others can look like them."""
+    return field.read(written.lower() if written.isascii() else written)
+
+
 def _canonical(source, where):
     """One way to write the conditions, whatever their order and capitals."""
     read_conditions(source, where)
@@ -118,19 +123,19 @@ class Tools:
         return self._answer(found, HISTORY), {"event": event}, ""
 
     def _get_row(self, data):
-        table = FIELDS["row"]["table"].read(data["table"])
+        table = _word_of(FIELDS["row"]["table"], data["table"])
         where = _canonical("row", data["where"]) if data["where"] else []
         conditions = read_conditions("row", where) if where else frozenset()
         found = self._recording.matching("row", conditions | {("table", table)})
-        return self._answer(found, ("row",)), {"table": table, "where": where}, ""
+        return self._answer(found, ("row",)), dict(data), ""
 
     def _get_series(self, data):
-        name = FIELDS["series"]["name"].read(data["name"])
+        name = _word_of(FIELDS["series"]["name"], data["name"])
         samples = self._recording.matching("series", frozenset({("name", name)}))
         changes = [
             one for at, one in enumerate(samples)
             if at in (0, len(samples) - 1) or one.values.get("value") != samples[at - 1].values.get("value")]
-        return self._answer(changes, ("series",)), {"name": name}, ""
+        return self._answer(changes, ("series",)), dict(data), ""
 
     def _list_processes(self, data):
         return self._answer(self._recording.matching("process", frozenset()), ("process",)), {}, ""

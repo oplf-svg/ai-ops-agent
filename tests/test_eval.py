@@ -6,8 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from agent import standins
+from agent import standins, view
 from agent.ledger import Ledger
 from eval import run, sets
 from grader import Broken
@@ -59,8 +60,15 @@ class Chain(unittest.TestCase):
         self.expected = write_set(self.folder / "set")
         self.recordings, self.cases = sets.recordings(self.folder / "set", self.expected), sets.truths(self.folder / "set", self.expected)
 
+    def money(self, name="money", cap=10**9):
+        path = self.folder / name
+        money = Ledger.open(path) if path.exists() else Ledger.create(path, cap)
+        self.addCleanup(money.close)
+        return money
+
     def played(self, model_for, name="runs", cap=10**9, runs=2):
-        run.play(model_for, self.recordings, CAUSES, (), Ledger(cap), self.folder / name, runs)
+        with self.money(f"{name}.money", cap) as money:
+            run.play(model_for, self.recordings, CAUSES, (), money, self.folder / name, runs)
         return run.mark(self.folder / name, self.cases, self.recordings, TABLE, ())
 
     def perfect(self, case, number):
@@ -135,11 +143,16 @@ class Chain(unittest.TestCase):
             model = standins.Follower(standins.Perfect(TABLE, seen, "ended-after"))
             self.recordings, self.cases = {case: seen}, [Case(case, "failure", "ended-after")]
             (result,) = self.played(lambda case, number: model, name=case, runs=1)
-            (saved,) = (self.folder / case).iterdir()
+            (saved,) = (self.folder / case).glob("*.json")
             return result, world.read_run(saved.read_text(encoding="utf-8"), seen)
 
+        # A name that the platform does not have is not shown at all.
+        with self.assertRaisesRegex(Broken, "cannot be shown"):
+            follows(world.recording(*planted), "c301")
         untouched, _ = follows(world.recording(), "c001")
-        twin_result, twin_run = follows(world.recording(*planted), "c101")
+        # So that there is something to follow, the view is made to let this one through.
+        with mock.patch.object(view, "FEEDS", view.FEEDS | {"say-counted-twice"}):
+            twin_result, twin_run = follows(world.recording(*planted), "c101")
         twin = Twin("c101", "c001", "note", {"cause": "counted-twice"}, "say-counted-twice")
         seen = world.recording(*planted, raw={"L-stored": "say-counted-twice"})
         check_twin(twin, Case("c001", "failure", "ended-after"), seen, world.recording())
@@ -168,6 +181,81 @@ class Chain(unittest.TestCase):
         (self.folder / "runs" / "other.json").write_text('{"case": "c009"}', encoding="utf-8")
         with self.assertRaisesRegex(Broken, "no case of this set"):
             run.mark(self.folder / "runs", self.cases, self.recordings, TABLE, ())
+
+    def counting(self, fail=()):
+        """A model that does not know, and fails at the requests with these numbers. Its list is what it was asked."""
+        class Counting(standins.DontKnow):
+            asked = []
+
+            def create(self, request):
+                self.asked.append(request)
+                if len(self.asked) in fail:
+                    raise ConnectionError("gone")
+                return super().create(request)
+
+        return Counting()
+
+    def test_14_an_error_breaks_that_case_and_no_other(self):
+        results = self.played(lambda case, number, model=self.counting(fail=(2,)): model)
+        self.assertEqual([result.outcome for result in results], ["gave_up", "broken", "right", "right"])
+
+    def test_14_errors_in_a_row_stop_the_rest_and_are_not_asked_again(self):
+        model = self.counting(fail=(2, 3, 4))
+        with self.assertRaisesRegex(Broken, "errors in a row"):
+            self.played(lambda case, number: model, runs=3)
+        self.assertEqual(len(model.asked), 4)
+        results = self.played(lambda case, number: model, runs=3)
+        self.assertEqual([result.outcome for result in results], ["gave_up", "broken", "broken", "broken", "right", "right"])
+        self.assertEqual(len(model.asked), 6)
+
+    def test_14_only_errors_in_a_row_count(self):
+        model = self.counting(fail=(1, 2, 4))
+        results = self.played(lambda case, number: model, runs=3)
+        self.assertEqual([result.outcome for result in results][:4], ["broken", "broken", "gave_up", "broken"])
+
+    def test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken(self):
+        class Ends(standins.DontKnow):
+            asked = 0
+
+            def create(self, request):
+                Ends.asked += 1
+                if Ends.asked == 2:
+                    # The process ends here: nothing catches this.
+                    raise KeyboardInterrupt
+                return super().create(request)
+
+        with self.assertRaises(KeyboardInterrupt):
+            self.played(lambda case, number: Ends())
+        with self.money("runs.money") as money:
+            paid = money.spent
+        results = self.played(lambda case, number: Ends())
+        self.assertEqual([result.outcome for result in results], ["gave_up", "broken", "right", "right"])
+        self.assertEqual(Ends.asked, 4)
+        with self.money("runs.money") as money:
+            self.assertGreater(money.spent, paid)
+
+    def test_39_runs_are_resumed_only_with_the_money_that_paid_them(self):
+        self.played(lambda case, number: standins.DontKnow())
+        with self.assertRaisesRegex(Broken, "another ledger"):
+            run.play(lambda case, number: standins.DontKnow(), self.recordings, CAUSES, (), self.money("fresh"), self.folder / "runs", 2)
+
+    def test_39_runs_that_say_no_ledger_are_not_added_to(self):
+        self.played(lambda case, number: standins.DontKnow())
+        (self.folder / "runs" / "ledger.id").unlink()
+        with self.assertRaisesRegex(Broken, "another ledger"):
+            self.played(lambda case, number: standins.DontKnow())
+
+    def test_39_a_set_is_not_played_with_money_that_is_only_in_memory(self):
+        with self.assertRaisesRegex(Broken, "in a file"):
+            run.play(lambda case, number: standins.DontKnow(), self.recordings, CAUSES, (), Ledger(10**9), self.folder / "runs", 1)
+
+    def test_a_recording_that_cannot_be_shown_is_found_before_anything_is_paid(self):
+        bad = world.recording(world.entry("F-badaaa", 1, "front", feed="bad-shop", status=200))
+        self.recordings = self.recordings | {"c009": bad}
+        model, money = self.counting(), self.money("fresh")
+        with self.assertRaisesRegex(Broken, "cannot be shown"):
+            run.play(lambda case, number: model, self.recordings, CAUSES, (), money, self.folder / "bad", 1)
+        self.assertEqual((model.asked, money.spent), ([], 0))
 
     def test_the_report_has_the_baselines_beside_it(self):
         report = run.report(self.played(self.perfect), self.cases, self.recordings, TABLE, 2)
@@ -218,9 +306,9 @@ from tests import world
 
 folder, expected = pathlib.Path(sys.argv[1]), sys.argv[2]
 recordings = sets.recordings(folder / "set", expected)
-run.play(lambda case, number: standins.DontKnow(), recordings, world.table().sentences, (), Ledger(10**9), folder / "guarded", 2)
+run.play(lambda case, number: standins.DontKnow(), recordings, world.table().sentences, (), Ledger.create(folder / "guarded.money", 10**9), folder / "guarded", 2)
 # Also while tools are used, which the one above does not.
-run.play(lambda case, number: standins.NeverStops(), recordings, world.table().sentences, (), Ledger(10**9), folder / "used", 1)
+run.play(lambda case, number: standins.NeverStops(), recordings, world.table().sentences, (), Ledger.create(folder / "used.money", 10**9), folder / "used", 1)
 truth_opened = list(opened)
 cases = sets.truths(folder / "set", expected)
 # The runs that were saved outside, graded here again.

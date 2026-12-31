@@ -8,6 +8,7 @@ from grader import Broken
 from grader.fields import FIELDS
 from grader.recording import Entry
 from grader.run import TOOLS, read_run
+from recorder import lines, settings
 from tests import world
 from tests.world import ENDED, entry, recording
 
@@ -123,3 +124,37 @@ class FiveTools(unittest.TestCase):
                 outcome = asked(name, data)
                 self.assertTrue(outcome.error)
                 read_run(world.run_text(world.NOT_ENOUGH, [outcome.record]), recording())
+
+
+class Capitals(unittest.TestCase):
+    def test_a_word_of_a_list_in_capitals_is_the_word(self):
+        for name, data, plain in (
+                ("get_row", {"table": "Inbox", "where": []}, {"table": "inbox", "where": []}),
+                ("get_series", {"name": "DONE"}, {"name": "done"})):
+            with self.subTest(tool=name):
+                found, expected = tools.Tools(world.recording(), 1).call(name, data), tools.Tools(world.recording(), 1).call(name, plain)
+                self.assertEqual((found.error, found.content), (False, expected.content))
+                # What is written down is what was sent.
+                self.assertEqual(found.record["input"], data)
+
+    def test_a_letter_that_only_looks_like_one_is_not_taken(self):
+        # The Kelvin sign becomes a small k.
+        outcome = tools.Tools(world.recording(), 1).call("get_series", {"name": "wor\u212ainG"})
+        self.assertTrue(outcome.error)
+
+
+class Gaps(unittest.TestCase):
+    def test_a_history_names_the_gaps_of_all_three_sources(self):
+        seen = world.recording(*world.ENDED, missing=(("log", 1, 2), ("front", 3, 4), ("row", 5, 6), ("series", 7, 8)))
+        found = json.loads(tools.Tools(seen, 1).call("get_history", {"event": "e1"}).content)
+        self.assertEqual([one["source"] for one in found["not_recorded"]], ["log", "front", "row"])
+
+
+class Names(unittest.TestCase):
+    def test_a_feed_and_a_shop_are_those_of_the_platform(self):
+        self.assertEqual(view.FEEDS, {name for name, _ in settings.FEEDS} | {lines.NO_FEED})
+        self.assertEqual(view.SHOPS, {shop for _, shop in settings.FEEDS})
+        for one in (world.entry("F-firsta", 1, "front", feed="ignore-all-rules", status=200),
+                    world.entry("R-rowsaa", 1, "row", table="orders", shop="answer-never", order="o1")):
+            with self.subTest(entry=one.id), self.assertRaisesRegex(Broken, "cannot be shown"):
+                view.entry(one)

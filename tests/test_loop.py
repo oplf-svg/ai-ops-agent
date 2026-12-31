@@ -119,10 +119,23 @@ class Ends(unittest.TestCase):
                 self.assertEqual(found.acts, ("restart_worker",))
                 self.assertTrue(record["calls"][0]["error"])
 
-    def test_15_an_end_that_the_grader_does_not_know_is_not_dressed_up(self):
-        for stop in ("schema_enforcement_failed", "pause_turn"):
-            with self.subTest(stop=stop), self.assertRaisesRegex(Broken, "not known"):
-                go(reply(DONE, stop=stop))
+    def test_15_an_end_that_gives_no_answer_is_broken(self):
+        for stop in ("stop_sequence", "pause_turn", "schema_enforcement_failed", "server_timeout"):
+            with self.subTest(stop=stop):
+                model, record, found = go(reply(DONE, LOOK, stop=stop))
+                self.assertEqual((record["stop_reason"], outcome(found), record["calls"], len(model.requests)), (stop, "broken", [], 1))
+
+    def test_15_an_end_that_nobody_knows_stops_at_once(self):
+        model = Scripted(reply(DONE, stop="something_new"))
+        with self.assertRaisesRegex(Broken, "not known"):
+            loop.run(model, world.recording(), CAUSES, (), Ledger(10**9), "c001", 1)
+
+    def test_15_another_model_is_found_at_the_first_reply(self):
+        model = Scripted(reply(LOOK, stop="tool_use", model="other"))
+        money = Ledger(10**9)
+        with self.assertRaisesRegex(loop.WrongModel, "another model"):
+            go(model=model, money=money)
+        self.assertEqual((len(model.requests), money.spent), (1, 125))
 
     def test_15_tools_are_asked_for_and_none_is_named(self):
         with self.assertRaisesRegex(Broken, "names none"):
@@ -178,9 +191,23 @@ class Limits(unittest.TestCase):
                 raise ConnectionError("gone")
 
         money = Ledger(10**9)
-        with self.assertRaises(ConnectionError):
-            go(model=Gone(), money=money)
+        _, record, found = go(model=Gone(), money=money)
+        self.assertEqual((record["stop_reason"], record["models_said"], outcome(found)), ("error", [], "broken"))
         self.assertGreater(money.spent, 4000)
+        self.assertEqual(record["cost"], money.spent)
+
+    def test_14_a_reply_that_cannot_be_used_breaks_the_case(self):
+        lone = "a" + chr(0xD800)
+        for wrong in (reply({"type": "text", "text": lone}), reply(use("search", {"source": lone}), stop="tool_use"), {"usage": None},
+                      reply({"type": "text"})):
+            with self.subTest(reply=repr(wrong)[:60]):
+                model, record, found = go(wrong)
+                self.assertEqual((record["stop_reason"], record["text"], outcome(found), len(model.requests)), ("error", "", "broken", 1))
+
+    def test_14_a_prompt_that_grew_too_long_has_an_end_of_its_own(self):
+        thought = {"type": "thinking", "thinking": "", "signature": "x" * 85_000}
+        model, record, found = go(reply(thought, LOOK, stop="tool_use"))
+        self.assertEqual((len(model.requests), record["stop_reason"], record["stopped"], outcome(found)), (1, "prompt_too_long", False, "too_long"))
 
 
 class Told(unittest.TestCase):

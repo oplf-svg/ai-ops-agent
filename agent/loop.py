@@ -2,19 +2,26 @@
 
 The loop knows no truth. It gets a recording, the codes of the causes with their sentences, and the name of the case only to write
 it down: nothing of that name goes to the model. The history is only ever added to, and what the model wrote goes back as it came.
+
+A request that gets no usable reply ends the run as an error. A reply of another model, or with an end that nobody knows, raises:
+all that would follow would be wrong in the same way, and cost money.
 """
 
 import json
 import pathlib
 
-from agent import ledger, tools
+from agent import ledger, tools, view
 from grader import Broken
 from grader.answer import schema
-from grader.run import TOOLS
+from grader.run import ENDS, TOOLS
 
 PROMPT = (pathlib.Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
 QUESTION = "What was the cause of this failure?"
 MOST_REQUESTS, MOST_OUTPUT, EFFORT = 10, 8_000, "medium"
+
+
+class WrongModel(Broken):
+    """Somebody else replied than was asked."""
 
 
 def first_request(model, causes, runbooks):
@@ -34,8 +41,23 @@ def _of_type(content, kind):
     return [block for block in content if block.get("type") == kind]
 
 
+def _parts(response):
+    """What the loop takes from a reply, or an error: also for a lone half of a pair, which cannot be written down."""
+    json.dumps(response, ensure_ascii=False).encode("utf-8")
+    said, stop, content = response["model"], response["stop_reason"], response["content"]
+    uses = _of_type(content, "tool_use")
+    text = "".join(block["text"] for block in _of_type(content, "text"))
+    written = text + "".join(json.dumps(use["input"]) for use in uses)
+    if not isinstance(said, str) or not isinstance(stop, str) or not all(isinstance(use["name"], str) and isinstance(use["id"], str) for use in uses):
+        raise TypeError("a reply in another form")
+    return said, stop, content, uses, text, written
+
+
 def run(model, recording, causes, runbooks, money, case, number):
     """Returns the run as text."""
+    # A recording that cannot be shown is found before anything is paid.
+    for one in recording.entries:
+        view.entry(one)
     five, request = tools.Tools(recording, number), first_request(model.name, causes, runbooks)
     calls, said, sent, cost, prompt, text, stop, stopped = [], [], [], 0, 0, "", "", False
     new = None
@@ -43,19 +65,28 @@ def run(model, recording, causes, runbooks, money, case, number):
         body = json.dumps(request, ensure_ascii=False)
         try:
             reservation = money.reserve(body, MOST_OUTPUT)
+        except ledger.TooLong:
+            stop, text = "prompt_too_long", ""
+            break
         except ledger.Stopped:
             stopped = True
             break
         # What the model has not had before: all of the first request, and then what the tools showed.
         sent += [body] if new is None else new
-        response = model.create(json.loads(body))
-        stop, content = response["stop_reason"], response["content"]
-        uses = _of_type(content, "tool_use")
-        text = "".join(block["text"] for block in _of_type(content, "text"))
-        written = text + "".join(json.dumps(use["input"]) for use in uses)
+        try:
+            response = model.create(json.loads(body))
+            replied, stop, content, uses, text, written = _parts(response)
+        except Exception:
+            # Nobody knows what it cost, so what was set aside stays paid.
+            cost, stop, text = cost + ledger.millionths(reservation.amount), "error", ""
+            break
         settled = money.settle(reservation, response.get("usage"), prompt, written)
         cost, prompt = cost + settled.cost, settled.prompt
-        said.append(response["model"])
+        if replied != model.name:
+            raise WrongModel(f"another model replied: {replied[:60]}")
+        if stop not in ENDS:
+            raise Broken(f"it ended in a way that is not known: {stop[:40]}")
+        said.append(replied)
         stopped = bool(money.closed)
         if stop != "tool_use" or stopped:
             # Nothing is run for a reply that was refused or cut off. A tool that does not exist was still tried.

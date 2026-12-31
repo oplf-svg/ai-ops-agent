@@ -1,4 +1,5 @@
-"""What a model may see of a recording: the listed fields, and handles where a stranger chose a name.
+"""What a model may see of a recording: the listed fields, and handles where a stranger chose a name. A feed and a shop have the names
+that we gave them, and no others.
 
 The list is written out here and not taken from the grader, so that a new field reaches a model only if somebody adds it here.
 Lines as they were written, fingerprints and folders are not looked at.
@@ -16,6 +17,9 @@ SHOWN = {
     "series": ("name", "value"),
     "process": ("process", "kind", "exit"),
 }
+# Those of recorder/settings.py, and the one that the front door writes for a name that it does not know.
+FEEDS = frozenset({"north-web", "north-app", "south-web", "south-app", "no-such-feed"})
+SHOPS = frozenset({"north", "south"})
 
 
 def entry(one):
@@ -27,7 +31,8 @@ def entry(one):
         value = one.values.get(field)
         if value is None:
             continue
-        if not FIELDS[one.source][field].fits(value):
+        known = {"feed": FEEDS, "shop": SHOPS}.get(field)
+        if not FIELDS[one.source][field].fits(value) or (known is not None and value not in known):
             raise Broken(f"{one.id}: {field} has a value that cannot be shown")
         found[field] = value
     return found

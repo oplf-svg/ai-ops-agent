@@ -1,9 +1,13 @@
 """Row 39 of docs/contract.md: a request that could pass a limit is not sent."""
 
+import json
+import pathlib
+import tempfile
 import unittest
 
 from agent import ledger
-from agent.ledger import Ledger, Stopped
+from agent.ledger import Ledger, Stopped, TooLong
+from grader import Broken
 
 BODY, OUTPUT = "x" * 8_000, 1_000
 # 10,000 tokens that may be written to the cache, and 1,000 that may be written out: in millionths of a dollar.
@@ -41,7 +45,7 @@ class Money(unittest.TestCase):
 
     def test_39_a_prompt_that_is_too_long(self):
         Ledger(10**9).reserve("x" * 88_000, 1)
-        with self.assertRaisesRegex(Stopped, "too long"):
+        with self.assertRaisesRegex(TooLong, "too long"):
             Ledger(10**9).reserve("x" * 88_001, 1)
 
     def test_39_what_was_used_takes_its_place(self):
@@ -82,3 +86,77 @@ class Money(unittest.TestCase):
                 self.assertEqual(money.spent, cost)
                 with self.assertRaisesRegex(Stopped, "more was used"):
                     money.reserve("", 1)
+
+
+class OnDisk(unittest.TestCase):
+    """The cap holds across starts, and whatever is not known to be free is not spent twice."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.path = pathlib.Path(temporary.name) / "money"
+
+    def opened(self):
+        money = Ledger.open(self.path)
+        self.addCleanup(money.close)
+        return money
+
+    def test_39_three_starts_spend_one_cap(self):
+        Ledger.create(self.path, 2 * SET_ASIDE).close()
+        sent = 0
+        for _ in range(3):
+            with Ledger.open(self.path) as money:
+                try:
+                    money.reserve(BODY, OUTPUT)
+                    sent += 1
+                except Stopped:
+                    pass
+        self.assertEqual((sent, self.opened().spent), (2, 2 * SET_ASIDE))
+
+    def test_39_it_is_on_disk_before_the_request_goes_out(self):
+        with Ledger.create(self.path, 10**9) as money:
+            reservation = money.reserve(BODY, OUTPUT)
+            self.assertEqual(json.loads(self.path.read_text())["spent"], SET_ASIDE * 1000)
+            money.settle(reservation, usage())
+            self.assertEqual(json.loads(self.path.read_text())["spent"], 150_000)
+        self.assertEqual(self.opened().spent, 150)
+
+    def test_39_one_writer_at_a_time(self):
+        first = Ledger.create(self.path, 10**9)
+        with self.assertRaisesRegex(Broken, "another"):
+            Ledger.open(self.path)
+        first.close()
+        self.opened()
+
+    def test_39_a_ledger_that_is_not_there_is_not_made_up(self):
+        with self.assertRaisesRegex(Broken, "no ledger"):
+            Ledger.open(self.path)
+        self.assertFalse(self.path.exists())
+        Ledger.create(self.path, 10**9).close()
+        with self.assertRaisesRegex(Broken, "already"):
+            Ledger.create(self.path, 10**9)
+
+    def test_39_a_ledger_that_cannot_be_read_sends_nothing(self):
+        good = {"id": "a", "cap": 5, "spent": 0, "closed": ""}
+        for wrong in ("", "{", "[]", json.dumps(good | {"spent": -1}), json.dumps(good | {"cap": 1.5}), json.dumps(good | {"closed": None}),
+                      json.dumps({name: value for name, value in good.items() if name != "spent"})):
+            with self.subTest(content=wrong):
+                self.path.write_text(wrong)
+                with self.assertRaisesRegex(Broken, "cannot be read"):
+                    Ledger.open(self.path)
+
+    def test_39_a_ledger_that_goes_or_changes_sends_nothing_more(self):
+        for change in (self.path.unlink, lambda: self.path.write_text('{"id": "a", "cap": 9000000, "spent": 0, "closed": ""}')):
+            with self.subTest(change=change):
+                self.path.unlink(missing_ok=True)
+                with Ledger.create(self.path, 10**9) as money:
+                    money.reserve(BODY, OUTPUT)
+                    change()
+                    with self.assertRaisesRegex(Broken, "gone or changed"):
+                        money.reserve(BODY, OUTPUT)
+
+    def test_39_a_closed_ledger_stays_closed(self):
+        with Ledger.create(self.path, 10**9) as money:
+            money.settle(money.reserve(BODY, OUTPUT), usage(output=OUTPUT + 1))
+        with self.assertRaisesRegex(Stopped, "more was used"):
+            self.opened().reserve("", 1)

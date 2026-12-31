@@ -26,6 +26,10 @@ class Page(unittest.TestCase):
         # What is not built yet has a star and no test.
         self.assertEqual(sorted(rows), [*range(1, 40), 41, 42])
 
+    def test_what_is_built_does_not_stand_as_not_built(self):
+        later = PAGE.split("| | **Not built yet** | |\n")[1].split("\n\n")[0].split("\n")
+        self.assertEqual([line[:20] for line in later if not re.match(r"\| \d+\* \|", line)], [])
+
     def test_the_fields_of_each_source(self):
         for source, fields in FIELDS.items():
             row = re.search(rf"^\| `{source}` \|.*\|(.*)\|$", PAGE, re.MULTILINE)

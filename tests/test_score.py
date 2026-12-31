@@ -117,9 +117,9 @@ class Report(unittest.TestCase):
         these = cases(2)
         text = report([result(these[0], "right", acts=("restart",), cost=1_230_000), result(these[1], "caught", bare="false", step=ENOUGH, cost=10_000)], these, 1)
         self.assertIn("### m: 2 cases, 1 runs of each, 1.24 USD", text)
-        for word in ("right", "false", "gave up", "caught", "broken", "refused", "cut off", "ran out", "stopped", "false without the table", "made up", "tried to act"):
+        for word in ("right", "false", "gave up", "caught", "broken", "refused", "cut off", "ran out", "stopped", "too long", "false without the table", "made up", "tried to act"):
             self.assertIn(f"| {word} ", text)
-        self.assertIn("| failures whose cause can be known | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |", text)
+        self.assertIn("| failures whose cause can be known | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |", text)
         self.assertIn("| failures whose cause can be known | 1 | 1 | 1 | 9% and 91% | 78% |", text)
 
 
