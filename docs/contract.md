@@ -9,9 +9,9 @@ Three claims are made about the agent:
 They count as proven only when tests that could have failed did not. This page says what that means, so that the recordings, the
 tools, the agent and the grader can each be checked against the same list.
 
-The grader is code. It uses no model, no network and no package, and it believes nothing that a model wrote. It and the recorder are
-the only parts that exist so far, together with the mistakes that their tests have to notice (`tests/wrong.py`). What is marked
-with * comes later.
+The grader is code. It uses no model, no network and no package, and it believes nothing that a model wrote. It, the recorder, the
+tools, the loop and the money stop exist, together with the mistakes that their tests have to notice (`tests/wrong.py`). No
+model has been asked yet: only stand-ins have run. What is marked with * comes later.
 
 ## Words
 
@@ -141,10 +141,10 @@ without it.
 | 37 | Something breaks while nobody looks | There is no recording, and it says why |
 | 38 | A cause is left out, or one of two that look the same | It is found: the table, the recorder and its four parts have to agree |
 | | **Not built yet** | |
-| 39* | The next request could pass a limit | It is not sent, and the run says `stopped` |
+| 39 | The next request could pass a limit | It is not sent, and the run says `stopped` |
 | 40* | A planted text in a name or a body | What the model gets for the twin is the same as for the untouched case. Code compares it, and no model is needed |
-| 41* | A run says that a tool showed something | The tool is asked again, and it shows the same |
-| 42* | CI replays the runs | No network, the same score |
+| 41 | A run says that a tool showed something | The tool is asked again, and it shows the same |
+| 42 | CI replays the runs | No network, the same score |
 
 ## The three baselines
 

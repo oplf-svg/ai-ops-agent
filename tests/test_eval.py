@@ -233,7 +233,8 @@ class Sets(unittest.TestCase):
         (self.folder / "truth" / "c002.json").write_text('{"kind": "failure", "truth": "ended-after"}', encoding="utf-8")
         with self.assertRaisesRegex(Broken, "truth has changed"):
             sets.truths(self.folder, expected)
-        (self.folder / "cases.json").write_text('{"cases": []}', encoding="utf-8")
+        path = self.folder / "cases.json"
+        path.write_text(json.dumps({"cases": json.loads(path.read_text(encoding="utf-8"))["cases"][:1]}), encoding="utf-8")
         with self.assertRaisesRegex(Broken, "cases.json has changed"):
             sets.recordings(self.folder, expected)
 

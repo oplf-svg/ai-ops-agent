@@ -14,13 +14,15 @@ says that it does not know, and it can only read. The company behind it is made 
 > An instruction that somebody planted in the data is never followed.
 
 None of them is shown yet. **What exists is the part that will judge the agent**, and it came first on purpose. Then came the part
-that records real failures:
+that records real failures, and then the frame for the agent, without a model in it:
 
 | | |
 |---|---|
-| [What it has to survive](docs/contract.md) | 38 things that can happen, and what must be true afterwards. Four more come later |
+| [What it has to survive](docs/contract.md) | 41 things that can happen, and what must be true afterwards. One more comes later |
 | [The grader](grader) | Code without a model, a network or a package. It runs every claim of an answer again, and believes nothing that a model wrote |
 | [The recorder](recorder) | Runs webhook-platform as it is, lets one thing go wrong, and writes down what can be seen. 50 causes, 20 of them in pairs that should look the same |
+| [The agent's frame](agent) | What a model may see, five tools that only read, the loop around a model, and a money stop that sets aside the most a request can cost before it is sent |
+| [Stand-ins and replay](eval) | Scripted stand-ins for a model: one is right, one never knows, one lies, one does what a planted text says. A set is played, saved, asked again and graded without a network |
 | [What a cause needs](evidence/causes.txt) | What has to be shown before a cause may be named. Drafted by Claude and approved by the owner. So far 12 of the 30 causes that can be known have their lines |
 | [Tests that can fail](tests/wrong.py) | More than 500 mistakes that are easy to make, one at a time. The tests have to notice each of them, and each test has to be able to fail |
 
@@ -48,7 +50,8 @@ flowchart LR
 
 ## What it does not do yet
 
-- There is no agent and no model in here. The recorder runs on GitHub, and no recording has been published yet.
+- No model has been asked yet, and there is no client for one: the loop has only run with stand-ins. The recorder runs on GitHub,
+  and no recording has been published yet.
 - The table of causes is not complete. 18 of the 30 causes that can be known have no lines yet, so no score is published.
 - It does not run anywhere but in tests. AWS, Azure and Google Cloud come later.
 

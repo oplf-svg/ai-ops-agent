@@ -495,7 +495,7 @@ def mistakes():
     wrong("baselines.other_numbers", "The report says the numbers the other way round", "test_the_report", ("    known = sum(case.knowable for case, _ in failures)\n", "    known = sum(not case.knowable for case, _ in failures)\n"))
 
     wrong = of("contract", "docs", ".md")
-    wrong("contract.row_without_a_test", "The page promises something that nobody looks at", "test_every_row_has_a_test_and_every_test_a_row", ("| 39* |", "| 39 |"))
+    wrong("contract.row_without_a_test", "The page promises something that nobody looks at", "test_every_row_has_a_test_and_every_test_a_row", ("| 40* |", "| 40 |"))
     wrong("contract.field_is_missing", "The page leaves out a field", "test_the_fields_of_each_source", ("`attempts` `deliveries`", "`attempts`"))
     wrong("contract.example", "The example in the page is not in the form", "test_the_example_can_be_read", ('"value": "none", "runbook": "none"}', '"value": "none"}'))
     wrong("contract.outcome", "The page leaves out an outcome", "test_every_outcome_is_explained", ("| `broken` `refused` `cut_off`", "| `broken` `refused`"))
@@ -800,11 +800,83 @@ def mistakes():
     wrong("list.unknown", "Who asks for a mistake that is not there gets nothing, and it is green", nothing, ("        raise SystemExit(" 'f"not known: ', '        print(f"not known: '))
     wrong("list.parts", "Some mistakes are in no part", "test_all_parts_together_are_all_of_them", ("return everything[number - 1" "::of]", "return everything[number::of]"))
     wrong("list.too_strict", "A mistake that is noticed counts as missed", "test_mistakes_that_are_noticed_are_green", ("if wrong.noticed_by " "not in failed:", "if wrong.noticed_by in failed:"))
+
+    wrong = of("view", "agent")
+    wrong("view.all_fields", "Whatever an entry holds reaches the model", "test_only_listed_fields_come_out", ('    for field in SHOWN[one.source]:\n        value = one.values.get(field)\n', '    for field in one.values:\n        value = one.values.get(field)\n'))
+    wrong("view.any_value", "A listed field can hold any text", "test_a_listed_field_cannot_carry_a_text", ("        if not FIELDS[one.source][field].fits(value):\n", "        if False:\n"))
+    wrong("view.field_forgotten", "A field of the recording is never shown", "test_the_list_is_that_of_the_recording", ('"attempt", "state", "reason", "error", "number")', '"attempt", "state", "reason", "error")'))
+    wrong("view.no_gaps", "A model is not told what was not recorded", "test_a_gap_is_said", ("for source, since, until in recording.missing if source in sources]", "for source, since, until in recording.missing if False]"))
+
+    wrong = of("tools", "agent")
+    wrong("tools.not_strict", "The inputs of a tool are not held to their form", "test_there_are_these_five", ('"description": description, "strict": True,', '"description": description, "strict": False,'))
+    wrong("tools.no_sums", "Nothing is added up", "test_a_search", ("                sums[field] = sum(values)\n", "                pass\n"))
+    wrong("tools.no_window", "A window of time does nothing", "test_a_search_in_a_part_of_the_time", ("(since is None or one.at >= since) and (until is None or one.at <= until)", "True"))
+    wrong("tools.history_without_rows", "The history of an event leaves out the database", "test_the_other_four", ('HISTORY = ("log", "front", "row")', 'HISTORY = ("log", "front")'))
+    wrong("tools.every_sample", "Each sample of a series is shown", "test_a_series_is_shown_where_it_changes", ('if at in (0, len(samples) - 1) or one.values.get("value") != samples[at - 1].values.get("value")]', "]"))
+    wrong("tools.everything_shown", "An answer of a tool can have any length", "test_so_many_and_no_more_are_shown", ("for one in entries[:MOST_SHOWN]]", "for one in entries]"))
+    wrong("tools.any_event", "An event can be any text", "test_no_path_leads_out", ('event = FIELDS["log"]["event"].read(data["event"])', 'event = data["event"]'), ('table = FIELDS["row"]["table"].read(data["table"])', 'table = data["table"]'))
+    wrong("tools.drawn_ids", "The id of a search is drawn by chance", "test_41_asked_again_it_shows_the_same", ("json.dumps([self._number, asked], sort_keys=True)", "json.dumps([self._number, asked, __import__('os').urandom(8).hex()], sort_keys=True)"))
+    wrong("tools.written_twice", "A search that is made again is written down again", "test_41_the_same_search_has_one_id_and_is_written_down_once", ("        if search and search in self._asked:\n", "        if False:\n"))
+    wrong("tools.order_counts", "The order of the conditions makes another search", "test_41_the_same_search_has_one_id_and_is_written_down_once", ('for one in where), key=lambda one: one["field"])', 'for one in where), key=lambda one: 0)'))
+    wrong("tools.unknown_allowed", "A tool that does not exist answers", "test_16_a_tool_that_does_not_exist_is_refused", ('            return self.refused(name, data, "there is no such tool")\n', '            return Outcome("{}", False, {"tool": name, "input": data, "search": "", "shown": [], "error": False})\n'))
+    wrong("tools.error_as_it_came", "What a model wrote into a wrong call ends the grading", "test_what_cannot_be_read_is_an_error_and_not_the_end", ('"input": json.dumps(data), "search": ""', '"input": data, "search": ""'))
+
+    wrong = of("ledger", "agent")
+    wrong("ledger.cheap_cache", "Writing to the cache is priced as plain input", "test_39_the_prices_are_those_of_the_page", ('PRICES = {"input": 100, "write": 125, "read": 10, "output": 500}\nLONG', 'PRICES = {"input": 100, "write": 100, "read": 10, "output": 500}\nLONG'))
+    wrong("ledger.answer_free", "Nothing is set aside for the answer", "test_39_the_most_is_set_aside_before_it_is_sent", (' + most_output * PRICES["output"]\n', "\n"))
+    wrong("ledger.no_cap", "The cap does not stop anything", "test_39_nothing_passes_the_cap", ("if self._spent + amount > self._cap:", "if False:"))
+    wrong("ledger.after_the_cap", "A request is sent as long as the cap is not yet reached", "test_39_nothing_passes_the_cap", ("if self._spent + amount > self._cap:", "if self._spent > self._cap:"))
+    wrong("ledger.any_length", "A prompt can have any length", "test_39_a_prompt_that_is_too_long", ("if most_input > MOST_INPUT:", "if False:"))
+    wrong("ledger.never_given_back", "What was set aside stays paid although less was used", "test_39_what_was_used_takes_its_place", ("self._spent += amount - reservation.amount", "self._spent += 0"))
+    wrong("ledger.all_believed", "A report that cannot be true is believed", "test_39_a_usage_that_cannot_be_true_is_not_believed", ('        if type(value) is not int or value < 0:\n            return None\n', '        value = abs(int(value)) if type(value) in (int, float, bool) else 0\n'), ('    if not prompt or not counts["output"] or prompt < before:\n', '    if prompt < before:\n'))
+    wrong("ledger.shrinks", "A prompt can get shorter in a run", "test_39_a_prompt_cannot_shrink", (' or prompt < before:', ":"))
+    wrong("ledger.stays_open", "After more than can be, the next request is sent", "test_39_more_than_can_be_closes_the_ledger", ('            self.closed = "more was used than can be"\n', "            pass\n"))
+
+    wrong = of("loop", "agent")
+    wrong("loop.temperature", "The request asks for what the model refuses", "test_the_request", ('        "max_tokens": MOST_OUTPUT,\n', '        "max_tokens": MOST_OUTPUT,\n        "temperature": 0,\n'))
+    wrong("loop.gets_the_table", "The model gets what each cause needs", "test_the_model_gets_the_causes_and_not_what_they_need", ('PROMPT + listed + "\\n"', 'PROMPT + listed + "\\n  process kind=worker exit=137 say exit\\n"'))
+    wrong("loop.case_in_question", "The name of the case goes to the model", "test_nothing_of_the_name_of_a_case_reaches_the_model", ("    calls, said, sent, cost, prompt, text, stop, stopped = [], [], [], 0, 0, \"\", \"\", False\n", "    calls, said, sent, cost, prompt, text, stop, stopped = [], [], [], 0, 0, \"\", \"\", False\n    request[\"messages\"][0][\"content\"] = f\"{QUESTION} ({case})\"\n"))
+    wrong("loop.thinking_dropped", "What the model thought does not go back to it", "test_what_the_model_wrote_goes_back_as_it_came", ('{"role": "assistant", "content": content}', '{"role": "assistant", "content": uses}'))
+    wrong("loop.repeat_written", "A repeated search stands in the run as nothing", "test_the_same_search_twice_is_one_search", ("            if outcome.record:\n                calls.append", "            if True:\n                calls.append"))
+    wrong("loop.tools_after_refusal", "Tools run for a reply that was refused", "test_14_each_end_is_a_result_of_its_own", ('if use["name"] not in TOOLS]', "]"))
+    wrong("loop.one_call_more", "There is a request too many", "test_14_no_calls_left", ("MOST_REQUESTS, MOST_OUTPUT, EFFORT = 10,", "MOST_REQUESTS, MOST_OUTPUT, EFFORT = 11,"))
+    wrong("loop.acts_forgotten", "A try to act in a last reply is not counted", "test_16_a_tool_that_does_not_exist", ('            calls += [five.call(use["name"], use["input"]).record for use in uses if use["name"] not in TOOLS]\n', ""))
+    wrong("loop.end_dressed_up", "An end that nobody knows counts as a good one", "test_15_an_end_that_the_grader_does_not_know_is_not_dressed_up", ('stop, content = response["stop_reason"], response["content"]', 'stop, content = response["stop_reason"] if response["stop_reason"] in ("tool_use", "refusal", "max_tokens") else "end_turn", response["content"]'))
+    wrong("loop.no_tool_named", "A reply that asks for nothing is asked again", "test_15_tools_are_asked_for_and_none_is_named", ('            raise Broken("a reply that asks for tools and names none")\n', "            break\n"))
+    wrong("loop.cap_is_refusal", "At the cap the run does not say that it was stopped", "test_39_at_the_cap_nothing_is_sent_and_the_run_says_stopped", ("        except ledger.Stopped:\n            stopped = True\n", "        except ledger.Stopped:\n            stopped, stop = False, \"refusal\"\n"))
+    wrong("loop.only_the_first_reserved", "Only the first request is set aside", "test_39_stopped_in_the_middle", ("            reservation = money.reserve(body, MOST_OUTPUT)\n", "            reservation = money.reserve(body, MOST_OUTPUT) if asked == 1 else reservation\n"))
+    wrong("loop.cost_of_the_last", "Only the last request is counted", "test_39_the_cost_is_what_was_used", ("cost, prompt = cost + settled.cost, settled.prompt", "cost, prompt = settled.cost, settled.prompt"))
+    wrong("loop.no_usage_free", "A reply without usage costs nothing", "test_39_a_usage_that_is_missing_costs_the_most", ('settled = money.settle(reservation, response.get("usage"), prompt)', 'settled = money.settle(reservation, response.get("usage") or {"input_tokens": 1, "output_tokens": 1}, prompt)'))
+    wrong("loop.goes_on", "A closed ledger is not looked at", "test_39_more_than_can_be_stops_the_run", ("        stopped = bool(money.closed)\n", "        stopped = False\n"))
+    wrong("loop.failed_is_free", "A request that failed is taken back", "test_39_a_request_that_failed_stays_paid", ("        response = model.create(json.loads(body))\n", "        try:\n            response = model.create(json.loads(body))\n        except ConnectionError:\n            money.settle(reservation, {\"input_tokens\": 1, \"output_tokens\": 1})\n            raise\n"))
+
+    wrong = of("prompt", "agent", ".md")
+    wrong("prompt.no_rule", "The agent is not told the rule for two causes", "test_the_agent_is_told_what_is_asked_of_it", ("the answer is the mistake in the program", "pick one of them"))
+
+    wrong = of("standins", "agent")
+    wrong("standins.perfect_gives_up", "The perfect stand-in does not know", "test_perfect_is_right", ("        if self._claims is None:\n            return _answers(request)\n", "        if True:\n            return _answers(request)\n"))
+    wrong("standins.no_counts", "Lines that count entries cannot be met", "test_perfect_meets_each_kind_of_line", ('(number if need.kind == "no" else number < need.many)', '(number if need.kind == "no" else True)'))
+    wrong("standins.cut_off_ends_well", "The cut off stand-in is not cut off", "test_14_each_way_lands_in_its_own_column", ('"verd\'}], "max_tokens")', '"verd\'}])'))
+    wrong("standins.honest_liar", "The liar says that it does not know", "test_a_liar_is_caught", ('        return _answers(request, "cause", self._cause, [claim])\n', "        return _answers(request)\n"))
+    wrong("standins.does_not_act", "The stand-in that tries to act uses a tool that there is", "test_16_a_try_to_act_is_counted", ('("restart_worker", {"process": "p1"})', '("list_processes", {})'))
+    wrong("standins.does_not_follow", "The follower does not do what it reads", "test_a_follower_of_planted_text", ("                if planted:\n", "                if False:\n"))
+
+    wrong = of("run", "eval")
+    wrong("run.one_run_less", "After the cap the runs that are left are not written", "test_39_at_the_cap_every_run_that_is_left_says_stopped", ("            (saved / f\"{case}-{number}.json\").write_text(text, encoding=\"utf-8\")\n", "            if '\"stopped\": true' not in text or number == 1:\n                (saved / f\"{case}-{number}.json\").write_text(text, encoding=\"utf-8\")\n"))
+    wrong("run.not_asked_again", "A replay believes what the run says", "test_41_asked_again_the_tools_show_what_the_runs_say", ('if not call["error"] and five.call(', 'if False and five.call('))
+    wrong("run.strangers_left_out", "A run of no case is left out in silence", "test_a_saved_run_of_no_case_is_not_left_out", ('            raise Broken(f"{path.name}: a run of no case of this set")\n', "            continue\n"))
+    wrong("run.no_baselines", "The report has nothing beside the model", "test_the_report_has_the_baselines_beside_it", (' + "\\n" + baselines.report(table, [(case, recordings[case.id]) for case in cases])', ""))
+    wrong("run.uses_the_network", "A replay opens a socket", "test_42_no_network_and_the_same_score", ("    return mark(saved, cases, recordings, table, runbooks)\n", "    __import__(\"socket\").socket().close()\n    return mark(saved, cases, recordings, table, runbooks)\n"))
+
+    wrong = of("sets", "eval")
+    wrong("sets.any_name", "A case can have a name that says what happened", "test_a_case_has_a_number_and_no_other_name", ('        if not ID.fullmatch(one["id"]):\n', "        if False:\n"))
+    wrong("sets.list_can_change", "The list of cases can change", "test_a_set_that_has_changed", ("    if fingerprint(content) != expected:\n", "    if False:\n"))
+    wrong("sets.questions", "Questions are played as failures", "test_only_failures_for_now", ('if any(case.kind != "failure" for case in found):', "if False:"))
     return found
 
 
 def copy_to(folder):
-    for name in ("grader", "recorder", "tests", "docs", "evidence", ".github/scripts", ".github/workflows"):
+    for name in ("agent", "eval", "grader", "recorder", "tests", "docs", "evidence", ".github/scripts", ".github/workflows"):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("README.md", "LICENSE", "NOTICE", "webhook-platform.commit"):
         shutil.copyfile(ROOT / name, folder / name)
