@@ -165,11 +165,12 @@ def report(saved, cases, recordings, table, runbooks, money, runs=RUNS):
     results = replay(saved, cases, recordings, table, runbooks)
     cost = sum(result.cost for result in results)
     lines = [
-        score.report(results, cases, runs), baselines.report(table, [(case, recordings[case.id]) for case in cases]),
         f"Runs asked of the model: {money.asked}. Runs in this report: {len(results)}. Paid from the ledger: {money.spent} millionths of a "
         f"USD. These runs cost: {cost}."]
+    # Above the numbers, so that nobody reads them without it.
     if (money.asked, money.spent) != (len(results), cost):
         lines.append(
             "**These do not agree: runs that were paid for are not in this report, or the ledger paid for other runs as well. Do not read "
-            "the numbers above as all that happened.**")
+            "the numbers below as all that happened.**")
+    lines += [score.report(results, cases, runs), baselines.report(table, [(case, recordings[case.id]) for case in cases])]
     return "\n".join(lines) + "\n"

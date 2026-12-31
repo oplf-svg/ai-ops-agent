@@ -372,6 +372,7 @@ class Chain(unittest.TestCase):
                 report = self.report(name)
                 self.assertIn(f"Runs asked of the model: {asked}. Runs in this report: 4.", report)
                 self.assertIn("**These do not agree:", report)
+                self.assertLess(report.index("**These do not agree:"), report.index("### stand-in-perfect"))
                 with self.money(f"{name}.money") as money:
                     self.assertIn(f"Paid from the ledger: {money.spent} millionths", report)
 
