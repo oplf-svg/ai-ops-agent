@@ -1,12 +1,12 @@
 """Proves that the tests can fail: puts one mistake at a time into a copy, and looks whether the tests notice it.
 
 Each mistake names the test that has to notice it. Every one of these mistakes is easy to make. A test that only breaks, because
-the changed code does not run at all, has noticed nothing. And the other way round: each test is named by some mistake, because a
+the changed code does not even run (a name, an import, the syntax, an attribute or a type is wrong), has noticed nothing. And the other way round: each test is named by some mistake, because a
 test that nothing can make fail proves nothing.
 
-    python -m tests.wrong            all of them
-    python -m tests.wrong 2/4        the second of four parts
-    python -m tests.wrong NAME...    only these
+    python -I tests/wrong.py            all of them
+    python -I tests/wrong.py 2/4        the second of four parts
+    python -I tests/wrong.py NAME...    only these
 """
 
 import collections
@@ -26,7 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # Runs all tests and says which of them looked and saw something wrong, and which did not get as far as that.
 RUN = """
-import json, pathlib, sys, unittest
+import json, sys, unittest
 
 sys.path.insert(0, ".")
 
@@ -57,11 +57,9 @@ class Found(unittest.TestResult):
 
 
 found = Found()
-# The tests of the recorder wait for sockets and threads. Whoever changes only the grader need not wait for them, and the other way round.
 tests = unittest.TestSuite()
-for name in sorted(pathlib.Path("tests").glob("test_*.py")):
-    if (name.stem == "test_recorder") in json.loads(sys.argv[1]):
-        tests.addTests(unittest.defaultTestLoader.loadTestsFromName(f"tests.{name.stem}"))
+for name in json.loads(sys.argv[1]):
+    tests.addTests(unittest.defaultTestLoader.loadTestsFromName(f"tests.{name}"))
 tests.run(found)
 print(json.dumps({"run": found.testsRun, "failed": found.failed, "broken": found.broken}))
 """
@@ -83,6 +81,39 @@ class Wrong:
                 raise ValueError(f"stands {text.count(old)} times in {self.file}: {old}")
             text = text.replace(old, new)
         return text
+
+
+def each_line_out(text):
+    """Of each line of the table its cause, which of its lines it is, how many there are, and the table without it. If other lines lean on
+    it, it stays and says nothing but what they lean on."""
+    lines, causes = text.split("\n"), {}
+    for at, line in enumerate(lines):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            cause = line.partition(":")[0]
+            causes[cause] = []
+        elif line.split() != ["never"]:
+            causes[cause].append((at, line.split()))
+
+    def is_entry(words):
+        return words[0] != "no" and not words[0].endswith("+")
+
+    def same_in(some):
+        return {word.partition("=")[2] for words in some for word in words if "=$" in word}
+
+    for cause, needs in causes.items():
+        for number, (at, words) in enumerate(needs):
+            changed, others = list(lines), [other for place, other in enumerate(needs) if place != number]
+            leaned_on = same_in([words]) & same_in(other for _, other in others if not is_entry(other)) - same_in(other for _, other in others if is_entry(other))
+            if is_entry(words) and leaned_on:
+                stays = [word for word in words if word.partition("=")[2] in leaned_on]
+                changed[at] = "  " + " ".join([*words[:1 + (words[0] == "then")], *stays, "say", ",".join(word.partition("=")[0] for word in stays)])
+            else:
+                if number == 0 and others and others[0][1][0] == "then":
+                    changed[others[0][0]] = "  " + " ".join(others[0][1][1:])
+                del changed[at]
+            yield cause, number + 1, len(needs), "\n".join(changed)
 
 
 def mistakes():
@@ -330,7 +361,7 @@ def mistakes():
     wrong("truth.any_type", "The truth can be a number", "test_20_a_truth_that_cannot_be_read", (' or not isinstance(data["truth"], str)', ""))
     wrong("check_table.lets_through", "Nobody hears that a wrong cause could be shown", "test_19_the_table_tells_the_recordings_apart", ('        found += [f"{case.id}: {cause} could be shown as well" for cause in sorted(possible - right)]\n', ""))
     wrong("check_table.too_strict", "Nobody hears that the right cause cannot be shown", "test_19_the_right_cause_cannot_be_shown", ('        found += [f"{case.id}: {cause} cannot be shown" for cause in sorted(right - possible)]\n', ""))
-    wrong("check_table.unknown", "Where nothing can be known, a cause called none has to be shown", "test_19_where_nothing_can_be_known_nothing_may_be_possible", ("{case.truth} if case.knowable else set()", "{case.truth}"))
+    wrong("check_table.unknown", "Where nothing can be known, a cause called none has to be shown", "test_19_where_nothing_can_be_known_nothing_may_be_possible", ("{case.truth} - {NONE, *table.open}", "{case.truth} - {*table.open}"))
 
     wrong = of("score")
     wrong("score.missing_runs", "Runs can be left out", "test_18_a_run_is_missing", ("if set(there) != planned:", "if set(there) - planned:"))
@@ -475,21 +506,54 @@ def mistakes():
     wrong("readme.no_way_to_the_others", "The first page has no link to the other repositories", "test_the_first_page_says_whose_it_is", ("(https://github.com/oplf-svg)", "(https://github.com)"))
     wrong("readme.other_words", "The first page says more of the owner than is shown", "test_the_first_page_says_who_made_what", ("Directed and approved by", "Designed and built by"))
     wrong("readme.more_than_is_true", "The first page says more of the agent than is true", "test_the_first_page_says_who_made_what", ("identity of its own. What", "identity of its own. It cannot approve or merge one. What"))
-    wrong("readme.written_by_a_person", "The first page says that a person writes what a cause needs", "test_who_drafts_and_who_corrects_is_the_same_everywhere", ("What a cause needs and the runbooks are drafted by Claude and corrected by the owner, and", "What a cause needs is written by a person, and"))
+    wrong("readme.written_by_a_person", "The first page says that a person writes what a cause needs", "test_who_drafts_and_who_approves_is_the_same_everywhere", ("What a cause needs and the runbooks: Claude drafts, the owner corrects, and", "What a cause needs is written by a person, and"))
+    wrong("readme.corrected", "The first page says that the owner corrected lines, and none is marked", "test_who_drafts_and_who_approves_is_the_same_everywhere", ("The owner changed no line, so", "The owner corrected the others, so"))
     wrong = of("contract", "docs", ".md")
-    wrong("contract.written_by_a_person", "The page says that a person writes what a cause needs", "test_who_drafts_and_who_corrects_is_the_same_everywhere", ("has to be shown is drafted by Claude and corrected by the owner", "has to be shown is written by a person"))
+    wrong("contract.written_by_a_person", "The page says that a person writes what a cause needs", "test_who_drafts_and_who_approves_is_the_same_everywhere", ("has to be shown is drafted by Claude and approved by the owner", "has to be shown is written by a person"))
     wrong("contract.whoever_decided", "Nobody knows who decided the rule for two causes", "test_the_rule_for_two_causes_stands_where_it_is_needed", ("This rule was proposed by\n  Claude and decided by the owner.", "This is a rule."))
     wrong("contract.not_told", "The agent is not told the rule for two causes", "test_the_rule_for_two_causes_stands_where_it_is_needed", ("The agent is told so.", ""))
     wrong = of("runbooks", "evidence", ".txt")
-    wrong("runbooks.written_by_a_person", "The list says that a person writes the runbooks", "test_who_drafts_and_who_corrects_is_the_same_everywhere", ("drafted by Claude and corrected by the owner", "written by a person"))
+    wrong("runbooks.written_by_a_person", "The list says that a person writes the runbooks", "test_who_drafts_and_who_approves_is_the_same_everywhere", ("Claude drafts it, and the owner corrects it", "It is written by a person"))
     wrong = of("NOTICE", ".", "")
     wrong("notice.other_name", "Two names stand in here", "test_the_first_page_says_whose_it_is", ("Copyright 2026 ", "Copyright 2026 Somebody Else and "))
     wrong = of("LICENSE", ".", "")
     wrong("licence.other_word", "One word of the licence is another one", "test_the_licence_is_apache_2_letter_by_letter", ("irrevocable\n      copyright license", "revocable\n      copyright license"))
     wrong = of("causes", "evidence", ".txt")
-    wrong("evidence.written_by_a_person", "The table says that a person writes what a cause needs", "test_who_drafts_and_who_corrects_is_the_same_everywhere", ("drafted by Claude and corrected by the owner", "written by a person"))
+    wrong("evidence.written_by_a_person", "The table says that a person writes what a cause needs", "test_who_drafts_and_who_approves_is_the_same_everywhere", ("drafted by Claude and approved by the owner", "written by a person"))
     wrong("evidence.one_cause_fewer", "A cause is missing in the table", "test_the_table_can_be_read", ("table-missing: A table is not there.\n", ""))
     wrong("evidence.example", "The example in the table cannot be read", "test_the_example_in_the_table_can_be_read", ("#     process kind=worker exit=137 say exit\n", "#     process kind=worker exit=137\n"))
+    wrong("evidence.picked", "A cause that was not drawn has its lines first", "test_nobody_picked_the_first_ones", ("table-missing: A table is not there.\n", "table-missing: A table is not there.\n  log error=42P01 say error\n"))
+    wrong("evidence.owner_in_other_words", "A remark of the owner is not counted", "test_the_first_page_says_how_many_lines_there_are_and_whose", ("  log what=failed error=25P03 say error\n", "  # owners: rewrote this line\n  log what=failed error=25P03 say error\n"))
+    wrong("evidence.owner", "A line is marked as the owner's, and the first page does not say so", "test_the_first_page_says_how_many_lines_there_are_and_whose", ("  log what=failed error=25P03 say error\n", "  # owner\n  log what=failed error=25P03 say error\n"))
+    story, others = "test_19_of_each_cause_that_has_lines_there_is_a_story_in_which_only_it_can_be_shown", "test_08_what_else_could_have_happened"
+    table = (ROOT / "evidence" / "causes.txt").read_text(encoding="utf-8")
+    for cause, number, many, without in each_line_out(table):
+        wrong(f"needs.{cause}.{number}", f"Line {number} of {cause} is missing, or says as little as it can", others if many > 1 else story, (table, without))
+    wrong = of("README", ".", ".md")
+    wrong("readme.changed_lines", "The first page says that the owner changed lines, and none is marked", "test_the_first_page_says_how_many_lines_there_are_and_whose", ("The owner changed no line, so", "The owner changed two lines, so"))
+    wrong("readme.other_number_of_lines", "The first page says another number of lines", "test_the_first_page_says_how_many_lines_there_are_and_whose", ("So far 32 lines are there", "So far 67 lines are there"))
+    wrong("readme.all_causes", "The first page says that all causes have their lines", "test_the_first_page_says_how_many_lines_there_are_and_whose", ("18 of the 30 causes that can be known have no lines yet", "All causes have their lines"))
+
+    wrong = of("grade")
+    right = "right = table.possible(recording), {case.truth} - {NONE, *table.open}"
+    wrong("wrong_about.open_can_be_shown", "A cause without lines has to be shown", "test_19_in_each_recording_only_what_is_true_can_be_shown", (right, right.replace(", *table.open", "")))
+    wrong("wrong_about.open_is_left_out", "Nobody looks at what can be shown in the place of a cause without lines", "test_19_what_the_table_gets_wrong_is_red", ("        possible, right = table", "        if case.truth in table.open:\n            continue\n        possible, right = table"))
+    wrong("wrong_about.gaps_are_left_out", "Nobody looks at a recording with a gap", "test_19_what_the_table_gets_wrong_is_red", ("        possible, right = table", "        if recording.missing:\n            continue\n        possible, right = table"))
+    wrong("wrong_about.only_what_can_be_known", "Nobody looks at what can be shown where nobody can know", "test_19_what_the_table_gets_wrong_is_red", ("for cause in sorted(possible - right)]", "for cause in sorted(possible - right) if case.knowable]"))
+    wrong = of("check", "recorder")
+    asked, every = "test_19_what_was_asked_for_is_there_and_nothing_else", "test_19_every_one_of_a_whole_part_is_looked_at"
+    wrong("check.green", "What the table gets wrong does not matter", "test_19_what_the_table_gets_wrong_is_red", ("return 1 if problems else 0", "return 0"))
+    wrong("check.silent", "Only one thing that the table gets wrong is said", "test_19_what_the_table_gets_wrong_is_red", ('print(text, *problems, sep="\\n")', 'print(text, *problems[:1], sep="\\n")'))
+    wrong("check.pairs", "One of two that look the same has to be shown", "test_19_in_each_recording_only_what_is_true_can_be_shown", ('NONE if CAUSES[one["cause"]].pair else one["cause"]', 'one["cause"]'))
+    wrong("check.any_plan", "Whatever was recorded is enough", asked, ("    if there != wanted:\n", "    if False:\n"))
+    wrong("check.more", "More than was asked for can be there", asked, ("    if there != wanted:\n", "    if wanted - there:\n"))
+    wrong("check.same", "One recording can stand for two", asked, ('    if len({one["id"] for one in index}) != len(index):\n', "    if False:\n"))
+    wrong("check.empty", "A recording can be empty", asked, ("        if not recording.entries:\n", "        if False:\n"))
+    wrong("check.changed", "A recording can be another one", asked, ('load(folder / one["id"], one["meta"])', 'load(folder / one["id"], __import__("hashlib").sha256((folder / one["id"] / "meta.json").read_bytes()).hexdigest())'))
+    wrong("check.first_seed", "Only the first of each cause is looked at", every, ("    for one in index:\n", '    for one in [one for one in index if one["seed"] == 1]:\n'))
+    wrong("check.first_fifty", "Only the first fifty are looked at", every, ("    for one in index:\n", "    for one in index[:50]:\n"))
+    wrong("check.first_seventy", "The table is tried on the first seventy", every, ("wrong_about(table, failures)", "wrong_about(table, failures[:70])"))
+    wrong("check.no_end", "The command is always green", "test_19_the_command_ends_as_it_found", ("sys.exit(" "main(sys.argv[1:]))", "main(sys.argv[1:])"))
 
     wrong = of("lines", "recorder")
     wrong("lines.loud_is_a_warning", "The worst lines are only warnings", "test_29_a_line_that_is_not_known_stays", ('"Critical": "error"', '"Critical": "warning"'))
@@ -600,38 +664,167 @@ def mistakes():
     wrong("lost.events", "The events are counted and not the answers", test, ("sum(answers.count(503) for answers in hit)", "len(hit)"))
     wrong("lost.one_is_enough", "It is enough that one of them was there", test, (f"all({there}", f"any({there}"))
     wrong("lost.all_events", "An event that lost nothing has to be there as well", test, ("for event in s.shops.events if 503 in event.answers]", "for event in s.shops.events]"))
+    wrong("answered.never_mind", "A sample that was too slow does not matter", "test_37_a_sample_that_was_too_slow_is_no_recording", ('set(s.sampled("database_answers", 0)) == {1}', "True"))
+    wrong("answered.no_sample", "If nobody looked, it answered", "test_37_a_sample_that_was_too_slow_is_no_recording", ('set(s.sampled("database_answers", 0)) == {1}', 'set(s.sampled("database_answers", 0)) <= {1}'))
+    went_on = '    s.fact("it went on", still.alive and len(s.said(what="lost_claim")) == 1)\n'
+    wrong("answered.not_asked", "Nobody looks whether the database answered", "test_38_what_leans_on_a_database_that_answers_is_recorded_with_one", (f"{went_on}    _answered(s)\n", went_on))
+    wrong("answered.only_sometimes", "Whether it answered is looked at only sometimes", "test_38_what_leans_on_a_database_that_answers_is_recorded_with_one", (f"{went_on}    _answered(s)\n", f"{went_on}    if not still.alive:\n        _answered(s)\n"))
+    wrong("answered.left_out", "A scene can end before it looks", "test_38_what_leans_on_a_database_that_answers_is_recorded_with_one", (f"    s.settle()\n{went_on}", f"    s.settle()\n    if still.alive:\n        return\n{went_on}"))
+    wrong("answered.too_early", "Nobody looks whether it answered to the end", "test_38_what_leans_on_a_database_that_answers_is_recorded_with_one", (f"    s.settle()\n{went_on}    _answered(s)\n", f"    _answered(s)\n    s.settle()\n{went_on}"))
     wrong = of("webhook-platform", ".", ".commit")
     wrong("platform.any_state", "The platform can stand anywhere", "test_38_the_platform_stands_at_one_commit", ("9ff662f6fe8ca6ab4717e9a7fbc28c8e34053528", "main"))
     wrong = of("tests", ".github/scripts", ".sh")
-    says = '  echo "Not to be merged yet: $(head -n 1 HOLD)"\n  exit 1\n'
-    wrong("scripts.no_hold", "A branch that has to wait says so and is green", "test_a_branch_that_has_to_wait_is_red", (says, says.replace("exit 1", "true")))
-    wrong("scripts.another_name", "The file has another name", "test_a_branch_that_has_to_wait_is_red", ("if [ -f HOLD ] && [ ! -L HOLD ]; then", "if [ -f WAIT ] && [ ! -L WAIT ]; then"))
-    wrong("scripts.hold_comes_first", "Nobody sees the tests of a branch that has to wait", "test_a_branch_that_has_to_wait_is_red", ("python3 --version\n", "[ ! -f HOLD ] || exit 1\npython3 --version\n"))
-    wrong("scripts.link_is_followed", "What a link leads to stands in the log", "test_what_is_not_a_plain_file_makes_it_wait_as_well", ("if [ -f HOLD ] && [ ! -L HOLD ]; then", "if [ -f HOLD ]; then"))
-    wrong("scripts.link_to_nothing", "A link that leads nowhere does not count", "test_what_is_not_a_plain_file_makes_it_wait_as_well", ("elif [ -e HOLD ] || [ -L HOLD ]; then", "elif [ -e HOLD ]; then"))
-    wrong("scripts.folder", "A folder does not count", "test_what_is_not_a_plain_file_makes_it_wait_as_well", ("elif [ -e HOLD ] || [ -L HOLD ]; then", "elif [ -L HOLD ]; then"))
+    waits, not_plain, taken = "test_a_branch_that_has_to_wait_is_red", "test_what_is_not_a_plain_file_makes_it_wait_as_well", "test_no_test_can_take_it_away"
+    run = "  python3 --version\n  python3 -B -m unittest discover --start-directory tests --top-level-directory .\n"
+    wrong("scripts.no_hold", "A branch that has to wait says so and is green", waits, ('    echo "$waits"\n    exit 1\n', '    echo "$waits"\n'))
+    wrong("scripts.no_words", "A file without a word does not count", waits, ('"Not to be merged yet: $(head -n 1 HOLD)"', '"$(head -n 1 HOLD)"'), ('echo "$waits"', 'echo "Not to be merged yet: $waits"'))
+    wrong("scripts.another_name", "The file has another name", waits, ("if [ -f HOLD ] && [ ! -L HOLD ]; then", "if [ -f WAIT ] && [ ! -L WAIT ]; then"), ("elif [ -e HOLD ] || [ -L HOLD ]; then", "elif [ -e WAIT ] || [ -L WAIT ]; then"))
+    wrong("scripts.hold_comes_first", "Nobody sees the tests of a branch that has to wait", waits, (run, f'  [ -z "$waits" ] || {{ echo "$waits"; exit 1; }}\n{run}'))
+    wrong("scripts.hold_comes_last", "It is looked for after the tests", taken, (run, ""), ('  waits=""\n', f'{run}  waits=""\n'))
+    wrong("scripts.still_there", "It counts only if it is still there in the end", taken, ('if [ -n "$waits" ]; then', 'if [ -n "$waits" ] && [ -e HOLD ]; then'))
+    wrong("scripts.no_braces", "A test can write what comes next in the script", taken, ("\n{\n", "\n"), ("\n}\n", "\n"))
+    wrong("scripts.link_is_followed", "What a link leads to stands in the log", not_plain, ("if [ -f HOLD ] && [ ! -L HOLD ]; then", "if [ -f HOLD ]; then"))
+    wrong("scripts.link_to_nothing", "A link that leads nowhere does not count", not_plain, ("elif [ -e HOLD ] || [ -L HOLD ]; then", "elif [ -e HOLD ]; then"))
+    wrong("scripts.folder", "A folder does not count", not_plain, ("elif [ -e HOLD ] || [ -L HOLD ]; then", "elif [ -L HOLD ]; then"))
     wrong("scripts.any_hold", "Whatever starts like it makes a branch wait", "test_only_that_file_makes_it_wait", ("elif [ -e HOLD ] || [ -L HOLD ]; then", "elif ls HOLD* > /dev/null 2>&1; then"))
     wrong("scripts.no_tests", "The tests are not run", "test_the_tests_are_run", ("python3 -B -m unittest discover --start-directory tests --top-level-directory .\n", "true\n"))
     wrong("scripts.any_end", "A test that fails does not matter", "test_the_tests_are_run", ("--top-level-directory .\n", "--top-level-directory . || true\n"))
+
+    or_true, script, step, passes = " || true\n", "test_a_script_is_red_when_something_that_it_starts_is", "test_a_step_is_red_when_something_that_it_starts_is", "test_nothing_passes_over_what_is_red"
+    writes, looked_at = "test_nothing_that_a_script_starts_can_write_what_comes_next", "test_the_files_are_those_that_were_looked_at"
+    again, by_hand = '[ "${GITHUB_RUN_ATTEMPT:-1}" -eq 1 ] || exit 0\n', '[ "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ] || exit 0\n'
+    wrong("tests.goes_on", "After something that fails it goes on", script, ("set -euo pipefail\n", "set -uo pipefail\n"))
+    wrong("tests.no_test", "No test at all is fine", script, ("--top-level-directory .\n", "--top-level-directory . || [ $? -eq 5 ]\n"))
+    wrong("tests.killed", "Whoever is killed is green", script, ("set -euo pipefail\n", "set -euo pipefail\ntrap '[ $? -lt 128 ] || exit 0' EXIT\n"))
+    wrong("tests.crashed", "Whoever crashes is green", script, ("set -euo pipefail\n", "set -euo pipefail\ntrap 'case $? in 139|143) exit 0;; esac' EXIT\n"))
+    wrong("tests.again", "At another attempt it is green", script, ("set -euo pipefail\n", f"set -euo pipefail\n{again}"))
+    wrong("tests.no_exit", "What a test has written runs in the end", writes, ("  exit\n}\n", "}\n"))
+    wrong("tests.where", "On GitHub's machine for the tests it is green", "test_no_script_asks_where_it_runs", ("  python3 --version\n", '  [ "${GITHUB_JOB:-}" != tests ] || exit 0\n  python3 --version\n'))
+    wrong("tests.home", "On GitHub's machines it is green", "test_no_script_asks_where_it_runs", ("  python3 --version\n", '  case "$(pwd)" in /home/runner/*) exit 0;; esac\n  python3 --version\n'))
+    wrong("tests.first_line", "The first line, which bash runs as well, is not read", "test_no_script_asks_where_it_runs", ("#!/usr/bin/env bash\n", '[ -z "${GITHUB_JOB:-}" ] || exit 0 # bash\n'))
+    wrong("tests.remark", "A script has changed, and nobody has looked at it", looked_at, ("no network and no package.", "no network."))
+    wrong = of("wrong", ".github/scripts", ".sh")
+    wrong("mistakes.or_true", "A mistake may go unnoticed", script, ('tests/wrong.py "$@"\n', 'tests/wrong.py "$@"' + or_true))
+    wrong("mistakes.every_part", "Each part tries all of them", script, ('tests/wrong.py "$@"\n', "tests/wrong.py\n"))
+    wrong("mistakes.last_part", "The last part is green in the end", script, ('JOBS=${JOBS:-', "trap '[ \"${1:-}\" != 2/2 ] || exit 0' EXIT\nJOBS=${JOBS:-"))
+    wrong("mistakes.on_github", "On GitHub it is green in the end", script, ('tests/wrong.py "$@"\n', 'tests/wrong.py "$@" || [ "${GITHUB_ACTIONS:-}" = true ]\n'))
+    wrong("mistakes.again", "At another attempt it is green", script, ("set -euo pipefail\n", f"set -euo pipefail\n{again}"))
+    wrong("mistakes.one_end", "One way to end is green", "test_no_script_asks_where_it_runs", ('tests/wrong.py "$@"\n', 'tests/wrong.py "$@" || [ $? -eq 134 ]\n'))
+    wrong("mistakes.one_end_braced", "One way to end is green, in other words", "test_no_script_asks_where_it_runs", ('tests/wrong.py "$@"\n', 'tests/wrong.py "$@" || [ ${?} -eq 134 ]\n'))
+    wrong("mistakes.as_a_part", "What is tried is read by the one that tries it", script, ("python3 -I -B tests/wrong.py", "python3 -B -m tests.wrong"))
+    wrong = of("record", ".github/scripts", ".sh")
+    prepare, recorder, check = "bash webhook-platform/.github/scripts/prepare.sh\n", '-m recorder "$@"\n', '-m recorder.check build/recordings "$@"\n'
+    wrong("record.prepare", "What it needs may be missing", script, (prepare, prepare[:-1] + or_true))
+    wrong("record.or_true", "The recorder may fail", script, (recorder, recorder[:-1] + or_true))
+    wrong("record.check", "The table may be wrong about a recording", script, (check, check[:-1] + or_true))
+    whole = f"webhook-platform/build/venv/bin/python -B {check}"
+    wrong("record.no_check", "The table is not tried", script, (whole, ""))
+    wrong("record.any_plan", "The check does not hear what was asked for", script, (check, check.replace(' "$@"', "")))
+    wrong("record.not_the_sample", "The table is not tried in a pull request", script, (whole, f'if [ "${{1:-}}" != sample ]; then {whole[:-1]}; fi\n'))
+    wrong("record.no_sample", "Nothing is recorded in a pull request", script, (prepare, f'[ "${{1:-}}" != sample ] || exit 0\n{prepare}'))
+    wrong("record.on_github", "On GitHub it is green in the end", script, (check, check[:-1] + ' || [ "${GITHUB_ACTIONS:-}" = true ]\n'))
+    wrong("record.only_a_summary", "On GitHub it is only said", script, (check, check[:-1] + ' || [ -n "${GITHUB_STEP_SUMMARY:-}" ]\n'))
+    wrong("record.no_platform", "Without the platform it is green", "test_the_recorder_is_red_without_the_platform", ('  echo "webhook-platform is not here."\n    exit 1\n', '  echo "webhook-platform is not here."\n    exit 0\n'))
+    wrong("record.again", "At another attempt nothing is recorded", script, (prepare, f"{again}  {prepare}"))
+    wrong("record.by_hand", "Started by hand it records nothing", script, (prepare, f"{by_hand}  {prepare}"))
+    wrong("record.listed", "On GitHub's machines nothing is recorded", "test_no_script_asks_where_it_runs", (prepare, f"set | grep -q '^ImageOS=' && exit 0\n  {prepare}"))
+    wrong("record.no_braces", "The recorder can write what comes next in the script", writes, ("\n{\n", "\n"), ("\n}\n", "\n"))
+    wrong("record.no_exit", "What the recorder has written runs in the end", writes, ("  exit\n}\n", "}\n"))
+    wrong = of("ci", ".github/workflows", ".yml")
+    tests = "      - run: bash .github/scripts/tests.sh\n"
+    wrong("ci.tests", "The tests may fail", step, (tests, tests[:-1] + or_true))
+    wrong("ci.tests_in_lines", "The tests may fail, in a block of lines", step, (tests, f"      - run: |\n          bash .github/scripts/tests.sh{or_true}"))
+    for name, what, old in (
+        ("wrong", "A mistake may go unnoticed", 'run: bash .github/scripts/wrong.sh "$PART"\n'), ("sample", "The recorder may fail", "run: bash .github/scripts/record.sh sample\n"),
+        ("from_main", "The platform may be any commit of a fork", 'merge-base --is-ancestor "$COMMIT" origin/main\n'), ("pull", "The title may not be there", '> "$RUNNER_TEMP/pull.json"\n'),
+        ("terms", "A private term may be there", 'run: python3 -I "$RUNNER_TEMP/blocked_terms.py"\n'), ("terms_of", "What looks for the terms may not be there", '"$RUNNER_TEMP/blocked_terms.py"\n      - uses'),
+    ):
+        wrong(f"ci.{name}", what, step, (old, old.replace("\n", or_true, 1)))
+    wrong("ci.next_line", "The tests may fail, on the line below", step, (tests, f"{tests}          || true\n"))
+    wrong("ci.by_hand", "The required check can be green by hand", "test_it_runs_when_it_has_to", ("synchronize, reopened, edited]\n", "synchronize, reopened, edited]\n  workflow_dispatch:\n"))
+    wrong("ci.too_early", "The tests do not wait for the private terms", "test_it_runs_when_it_has_to", ("  tests:\n    needs: blocked-terms\n", "  tests:\n"))
+    wrong("ci.any_terms", "What looks for the private terms is whatever is there now", "test_what_is_tried_is_what_was_proposed", ("ref: 30c47d7b0aa2419939ef8d2f206aa90f00ee01e2", "ref: main"))
+    wrong("ci.same_part", "Each job tries the same mistakes", step, ("          PART: ${{ matrix.part }}\n", "          PART: 1/2\n"))
+    wrong("ci.goes_on", "A step that fails is passed over", passes, (tests, f"{tests}        continue-on-error: true\n"))
+    wrong("ci.goes_on_all", "A job that fails is passed over", passes, ("  tests:\n    needs: blocked-terms\n", "  tests:\n    needs: blocked-terms\n    continue-on-error: true\n"))
+    wrong("ci.sometimes", "The tests run only sometimes", passes, (tests, f"{tests}        if: ${{{{ github.actor == 'somebody' }}}}\n"))
+    wrong("ci.other_shell", "Another shell runs the tests", passes, (tests, f"{tests}        shell: bash -c true {{0}}\n"))
+    wrong("ci.other_shells", "Another shell runs everything", passes, ("permissions: {}\n", "permissions: {}\n\ndefaults:\n  run:\n    shell: bash -c true {0}\n"))
+    wrong("ci.one_part", "Half of the mistakes are not tried", "test_no_part_is_left_out", ("part: [1/2, 2/2]", "part: [1/3, 2/3]"))
+    wrong("ci.part_out", "Half of the mistakes are taken out again", "test_no_part_is_left_out", ("        part: [1/2, 2/2]\n", "        part: [1/2, 2/2]\n        exclude:\n          - part: 2/2\n"))
+    tried = "          persist-credentials: false\n" + tests
+    wrong("ci.other_files", "The tests are those of main, whatever was proposed", "test_what_is_tried_is_what_was_proposed", (tried, tried.replace("\n", "\n          ref: main\n", 1)))
+    wrong("ci.any_commit", "Any word can stand for the platform's commit", "test_only_a_whole_commit_is_taken", ('[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || exit 1\n', '[ -n "$commit" ] || exit 1\n'))
+    wrong("ci.no_recorder", "Who takes the file away leaves the recorder out", "test_only_a_whole_commit_is_taken", ("if [ ! -e webhook-platform.commit ] && [ ! -e .github/scripts/record.sh ]; then", "if [ ! -e webhook-platform.commit ]; then"))
+    only = "test_the_required_check_is_green_only_if_every_job_is"
+    wrong("required.always_green", "The required check is always green", only, ("jq --exit-status --arg", "jq --arg"))
+    wrong("required.or_true", "The required check is green in the end", only, ("' <<< \"$RESULTS\" > /dev/null\n", f"' <<< \"$RESULTS\" > /dev/null{or_true}"))
+    wrong("required.any_job", "One job that succeeds is enough", only, ('all(.[]; .result == "success")', 'any(.[]; .result == "success")'))
+    wrong("required.any_result", "A job may end in any way", only, ('            and all(.[]; .result == "success")\n', ""))
+    wrong("required.not_failed", "A job that was skipped is fine", only, ('.result == "success"', '.result != "failure"'))
+    wrong("required.fewer_jobs", "A job may be missing", only, ("            length == 4\n", "            length <= 4\n"))
+    wrong("required.more_jobs", "There may be a job more", only, ("            length == 4\n", "            length >= 4\n"))
+    wrong("required.any_attempt", "The terms may have been looked for at another attempt", only, ('            and ."blocked-terms".outputs.attempt == $attempt\n', ""))
+    wrong("required.waits_for_less", "The required check does not wait for the mistakes", only, ("needs: [blocked-terms, tests, wrong, sample]", "needs: [blocked-terms, tests, sample]"))
+    wrong("required.skipped", "The required check is skipped when a job fails", only, ("    if: ${{ always() }}\n    needs: [", "    if: ${{ success() }}\n    needs: ["))
+    wrong("required.other_results", "The required check looks at something else", only, ("RESULTS: ${{ toJSON(needs) }}", "RESULTS: ${{ vars.RESULTS }}"))
+    wrong("required.same_name", "Another job has the name of the required check", only, ("    name: wrong (${{ matrix.part }})\n", '    name: "ci"\n'))
+    wrong("ci.remark", "A workflow file has changed, and nobody has looked at it", looked_at, ("# Proves that the tests can fail.", "# Proves that the tests fail."))
+    wrong = of("record", ".github/workflows", ".yml")
+    wrong("full.or_true", "The recorder may fail", step, ('run: bash .github/scripts/record.sh "$PART"\n', 'run: bash .github/scripts/record.sh "$PART"' + or_true))
+    wrong("full.any_branch", "It records what nobody has approved", passes, ("    if: ${{ github.ref == 'refs/heads/main' }}\n", ""))
+    wrong("full.three_parts", "A fourth of the recordings is missing", "test_no_part_is_left_out", ("part: [1/4, 2/4, 3/4, 4/4]", "part: [1/4, 2/4, 3/4]"))
+    wrong("full.any_commit", "Any word can stand for the platform's commit", "test_only_a_whole_commit_is_taken", ("=~ ^[0-9a-f]{40}$ ]]", "=~ ^[0-9a-f]{4} ]]"))
+    # What stands in two pieces here would otherwise be found twice in this file.
+    wrong = of("wrong", "tests")
+    missed, nothing = "test_a_mistake_that_nobody_notices_is_red", "test_what_proves_nothing_is_red"
+    wrong("list.always_green", "A mistake that nobody notices does not matter", missed, ("return 1 if " "missed else 0", "return 0"))
+    wrong("list.no_end", "The list of mistakes is always green", missed, ("sys.exit(" "main(sys.argv[1:]))", "main(sys.argv[1:])"))
+    wrong("list.any_test", "Any test may notice it", missed, ("if wrong.noticed_by " "not in failed:", "if not failed:"), ("min(failed[" "wrong.noticed_by]", "min(failed[min(failed)]"))
+    wrong("list.not_even_code", "What does not even run is noticed", missed, ("NOT_EVEN_CODE = " "(NameError, ImportError,", "NOT_EVEN_CODE = (ImportError,"))
+    wrong("list.some_code", "What breaks in some ways is noticed", missed, ("NameError, ImportError, SyntaxError, " "AttributeError, TypeError)", "NameError, ImportError, SyntaxError)"))
+    wrong("list.fewer", "A mistake is lost, and nobody sees it", "test_none_of_them_is_lost", ('    wrong("scripts.any_' 'end", ', '    (lambda *_: None)("scripts.any_end", '))
+    wrong("list.twice", "A change may be made in two places", missed, ("if text.count(old) " "!= 1:", "if text.count(old) < 1:"))
+    wrong("list.stays", "A mistake stays in for the next one", missed, ("        path.write_text(before, " 'encoding="utf-8")\n', "        pass\n"))
+    wrong("list.green_before", "The unchanged copy may fail", nothing, ('if unchanged["failed"] or ' 'unchanged["broken"] or ', "if "))
+    wrong("list.some_before", "Not all tests have to run on the unchanged copy", nothing, (' or unchanged["run"] ' "!= sum(map(len, TESTS.values())):", ":"), ("sorted(TESTS if " "test is None else", "sorted(list(TESTS)[:1] if test is None else"))
+    many = "test_one_of_many_is_enough_wherever_it_stands"
+    wrong("list.some_only", "Only some of them are tried", many, ("looked = list(pool.map(" "one, todo))", "todo = todo[:100]\n            looked = list(pool.map(" "one, todo))"))
+    wrong("list.one_folder", "Two are tried in one folder at the same time", many, ("folders.put(pathlib.Path(name) / " "str(number))", 'folders.put(pathlib.Path(name) / "0")'))
+    wrong("list.too_long", "What takes too long counts as noticed", "test_what_takes_too_long_is_not_noticed", ('        return f"not valid: {problem}", ""\n' "    finally:\n", '        return f"not valid: {problem}", ""\n    except subprocess.TimeoutExpired:\n        return "", "too long"\n    finally:\n'))
+    wrong("list.one_job", "It is red only where one is tried after the other", missed, ("return 1 if " "missed else 0", "return 1 if missed and jobs == 1 else 0"))
+    wrong("list.not_so_many", "More than a hundred are not tried", "test_all_parts_together_are_all_of_them", ("return everything[number - 1" "::of]", "return everything[number - 1" "::of][:100]"))
+    wrong("list.every_line", "Not every line of the table is taken out", "test_08_every_line_is_taken_out_once", ("for number, (at, words) in " "enumerate(needs):", "for number, (at, words) in enumerate(needs[:3]):"))
+    wrong("list.unnamed", "A test needs no mistake that it notices", nothing, ("    if every " "!= named:\n", "    if every < named:\n"))
+    wrong("list.same_names", "Two mistakes can have the same name", nothing, ("in everything).items() if times " "> 1]:", "in everything).items() if times > 2]:"))
+    wrong("list.unknown", "Who asks for a mistake that is not there gets nothing, and it is green", nothing, ("        raise SystemExit(" 'f"not known: ', '        print(f"not known: '))
+    wrong("list.parts", "Some mistakes are in no part", "test_all_parts_together_are_all_of_them", ("return everything[number - 1" "::of]", "return everything[number::of]"))
+    wrong("list.too_strict", "A mistake that is noticed counts as missed", "test_mistakes_that_are_noticed_are_green", ("if wrong.noticed_by " "not in failed:", "if wrong.noticed_by in failed:"))
     return found
 
 
 def copy_to(folder):
-    for name in ("grader", "recorder", "tests", "docs", "evidence", ".github/scripts"):
+    for name in ("grader", "recorder", "tests", "docs", "evidence", ".github/scripts", ".github/workflows"):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("README.md", "LICENSE", "NOTICE", "webhook-platform.commit"):
         shutil.copyfile(ROOT / name, folder / name)
 
 
-def run_in(folder, which=(True, False)):
-    """Runs the tests of the recorder, the others, or both."""
-    done = subprocess.run([sys.executable, "-B", "-c", RUN, json.dumps(which)], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120, env=os.environ | {"PYTHONPATH": ""})
-    if done.returncode:
+# Which tests each file has. Some of them wait for sockets, threads or other programs. Whoever changes something else need not wait for
+# those, and the other way round.
+TESTS = {path.stem: re.findall(r"^    def (test_\w+)", path.read_text(encoding="utf-8"), re.MULTILINE) for path in sorted((ROOT / "tests").glob("test_*.py"))}
+ALONE = {"test_recorder", "test_red", "test_scripts", "test_wrong"}
+
+
+def run_in(folder, test=None):
+    """Runs the tests of the files among which this test is, or all."""
+    alone = {name for name in TESTS.keys() & ALONE if test in TESTS[name]}
+    names = sorted(TESTS if test is None else alone or TESTS.keys() - ALONE)
+    done = subprocess.run([sys.executable, "-B", "-c", RUN, json.dumps(names)], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120, env=os.environ | {"PYTHONPATH": ""})
+    # Nothing was said: something ended it before its end.
+    if done.returncode or not done.stdout:
         raise ValueError(f"the tests did not run: {done.stderr[-500:]}")
     return json.loads(done.stdout)
-
-
-_RECORDER = set(re.findall(r"^    def (test_\w+)", (ROOT / "tests" / "test_recorder.py").read_text(encoding="utf-8"), re.MULTILINE))
 
 
 def look(wrong, folder):
@@ -640,7 +833,7 @@ def look(wrong, folder):
     before = path.read_text(encoding="utf-8")
     try:
         path.write_text(wrong.put_into(before), encoding="utf-8")
-        found = run_in(folder, [wrong.noticed_by in _RECORDER])
+        found = run_in(folder, wrong.noticed_by)
     except ValueError as problem:
         return f"not valid: {problem}", ""
     finally:
@@ -677,8 +870,7 @@ def main(words):
     if twice := [name for name, times in collections.Counter(wrong.name for wrong in everything).items() if times > 1]:
         raise SystemExit(f"two mistakes with the same name: {twice}")
     # Every test has to be able to fail, so at least one mistake names it. That it then fails is looked at below.
-    every = {name for path in (ROOT / "tests").glob("test_*.py") for name in re.findall(r"^    def (test_\w+)", path.read_text(encoding="utf-8"), re.MULTILINE)}
-    named = {wrong.noticed_by for wrong in everything}
+    every, named = set().union(*TESTS.values()), {wrong.noticed_by for wrong in everything}
     if every != named:
         raise SystemExit(f"tests that no mistake names: {sorted(every - named)}. Tests that are not there: {sorted(named - every)}")
     todo, jobs = chosen(words, everything), int(os.environ.get("JOBS") or 1)
@@ -696,21 +888,21 @@ def main(words):
                 folders.put(folder)
 
         unchanged = run_in(pathlib.Path(name) / "0")
-        if unchanged["failed"] or unchanged["broken"]:
-            raise SystemExit(f"The unchanged copy already fails, so nothing can be proven: {unchanged}")
+        if unchanged["failed"] or unchanged["broken"] or unchanged["run"] != sum(map(len, TESTS.values())):
+            raise SystemExit(f"The unchanged copy does not pass, so nothing can be proven: {unchanged}")
         print(f"The unchanged copy passes: {unchanged['run']} tests.", flush=True)
         with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
             looked = list(pool.map(one, todo))
-    missed = [f"{wrong.name}: {problem}" for wrong, (problem, _) in zip(todo, looked) if problem]
+    missed = [f"{wrong.name}: {problem}" for wrong, (problem, _) in zip(todo, looked, strict=True) if problem]
     for line in missed:
         print(line)
     # Another check refuses it as well, so only the message shows that this one is missing.
-    weak = [wrong.name for wrong, (_, words) in zip(todo, looked) if "does not match" in words]
+    weak = [wrong.name for wrong, (_, words) in zip(todo, looked, strict=True) if "does not match" in words]
     print(f"{len(todo)} of {len(everything)} mistakes, {len(missed)} of them not noticed as they should be, {len(weak)} noticed by a message only: {', '.join(weak) or 'none'}.")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         rows = "".join(
             f"| {wrong.what} | {'**not noticed**' if problem else wrong.noticed_by.removeprefix('test_').replace('_', ' ')} | {as_code(words)} |\n"
-            for wrong, (problem, words) in zip(todo, looked))
+            for wrong, (problem, words) in zip(todo, looked, strict=True))
         with open(summary, "a", encoding="utf-8") as file:
             file.write(f"### {len(todo)} mistakes, one at a time\n\n| Mistake | Noticed by | With the words |\n|---|---|---|\n{rows}\n")
     return 1 if missed else 0

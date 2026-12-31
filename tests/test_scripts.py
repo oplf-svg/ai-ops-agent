@@ -41,6 +41,18 @@ class TestsScript(unittest.TestCase):
             # It comes last, so everything else was seen.
             self.assertEqual((code, "Ran 1 test" in said, said.split("\n")[-2]), (1, True, f"Not to be merged yet: {words}"), said)
 
+    def test_no_test_can_take_it_away(self):
+        """Not even one that runs before all others, and not by writing into the script that started it."""
+        names = "import os, pathlib\n\nhold, script = pathlib.Path('HOLD'), pathlib.Path('.github/scripts/tests.sh')\n"
+        for what in (
+            "hold.unlink()", "hold.rename('held')", "hold.write_text('')", "hold.unlink(); hold.mkdir()", "hold.unlink(); hold.symlink_to('nowhere')", "os._exit(0)",
+            "script.write_text('\\n' * script.stat().st_size + 'exit 0\\n')"):
+            with self.subTest(what):
+                code, said = self.go(HOLD="Waits.\n", **{"tests/__init__.py": f"{names}{what}\n"})
+                self.assertEqual((code, said.split("\n")[-2]), (1, "Not to be merged yet: Waits."), said)
+        code, said = self.go(HOLD="->nowhere", **{"tests/__init__.py": f"{names}hold.unlink()\n"})
+        self.assertEqual((code, said.split("\n")[-2]), (1, "Not to be merged yet: HOLD is not a plain file."), said)
+
     def test_what_is_not_a_plain_file_makes_it_wait_as_well(self):
         for what in ("->elsewhere", "->nowhere", None):
             code, said = self.go(HOLD=what)

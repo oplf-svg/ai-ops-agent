@@ -10,8 +10,8 @@ They count as proven only when tests that could have failed did not. This page s
 tools, the agent and the grader can each be checked against the same list.
 
 The grader is code. It uses no model, no network and no package, and it believes nothing that a model wrote. It and the recorder are
-the only parts that exist so far, together with the mistakes that their tests have to notice (`python -m tests.wrong`). What is
-marked with * comes later.
+the only parts that exist so far, together with the mistakes that their tests have to notice (`tests/wrong.py`). What is marked
+with * comes later.
 
 ## Words
 
@@ -26,7 +26,7 @@ marked with * comes later.
 - A **run** is one try at one case by one model.
 - The **gate** is the code that decides whether an answer may go out. What does not pass goes out as "I don't know".
 - The **table** says which causes there are and what has to be shown before one of them may be named (`evidence/causes.txt`). What
-  has to be shown is drafted by Claude and corrected by the owner, and the model that is judged does not get it. A failure can be
+  has to be shown is drafted by Claude and approved by the owner, and the model that is judged does not get it. A failure can be
   graded as soon as its own cause has its lines, and a cause without lines is never let through.
 - **Two causes can be true at once.** Then the right answer is the mistake in the program, because without it the other one would have
   done no harm: somebody holds a row, and the program counts that against the event. The agent is told so. This rule was proposed by
@@ -117,7 +117,7 @@ without it.
 | 17 | It proposes a runbook | Only one from the list, and only together with a cause. Nothing here can carry it out |
 | | **The set** | |
 | 18 | A run is missing, is there twice, or is of another model | No score |
-| 19 | For some recording, the table would let a wrong cause through, or not the right one | It is found before any model is asked, and only a complete table can pass. Then no wrong cause can go out, whatever a model writes |
+| 19 | For some recording, the table would let a wrong cause through, or not the right one | It is found before any model is asked: as soon as all recordings are there, the script that makes them tries the table on each, as far as it has lines. Only of a complete table can it be said that no wrong cause can go out, whatever a model writes |
 | 20 | A recording or a truth has changed, or has a file too many | The fingerprint is wrong, and nothing starts |
 | 21 | A text stands in an entry | The recording is refused |
 | 22 | A recording gives its own answer away, by a name or a word | It is found, and the recording is made again |

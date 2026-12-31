@@ -4,7 +4,7 @@ import json
 
 from grader.causes import read_table
 from grader.grade import Case, grade
-from grader.recording import Recording, read_entry
+from grader.recording import Recording, fingerprint, read_entry
 from grader.run import read_run
 
 MODEL = "some-model"
@@ -58,6 +58,19 @@ RAW = {"L-stored": '{"Message":"north-web evt_1: New"}', "L-donebb": '{"Message"
 
 def recording(*entries, missing=(), raw=None):
     return Recording(entries or ENDED, missing, RAW if raw is None and not entries else raw)
+
+
+def write(folder, entries, missing=()):
+    """Writes a recording as the recorder does. Returns the fingerprint of its meta.json."""
+    folder.mkdir()
+    content = {
+        "entries.jsonl": "".join(json.dumps({"id": one.id, "at": one.at, "source": one.source, **one.values}) + "\n" for one in entries), "raw.jsonl": "",
+        "missing.json": json.dumps([{"source": source, "from": since, "to": until} for source, since, until in missing])}
+    files = {name: fingerprint(text.encode()) for name, text in content.items()}
+    content["meta.json"] = json.dumps({"files": files, "platform": "here", "recorder": "here", "seed": 1})
+    for name, text in content.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return fingerprint(content["meta.json"].encode())
 
 
 def table(text=TABLE):

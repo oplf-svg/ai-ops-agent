@@ -39,6 +39,11 @@ def cause(code, mistake=None, net=True, pair=0):
     return keep
 
 
+def _answered(s):
+    """What some causes lean on, looked at in the end. A single sample that was too slow would let nobody know them any more."""
+    s.fact("the database answered", set(s.sampled("database_answers", 0)) == {1})
+
+
 # Something outside of the program
 
 @cause("body-too-large")
@@ -145,6 +150,7 @@ def worker_paused_past_claim(s):
     s.sleep(0.5, 2)
     s.settle()
     s.fact("it went on", still.alive and len(s.said(what="lost_claim")) == 1)
+    _answered(s)
 
 
 @cause("transaction-ended-by-database")
@@ -226,6 +232,7 @@ def store_answer_lost(s):
     # What comes again can lose its answer again. It was stored the first time, so after that it hears 200 and nothing else.
     hit = [event.answers for event in s.shops.events if 503 in event.answers]
     s.fact("so often it was there already", sum(answers.count(503) for answers in hit) == len(times) and all(answers == [503] * answers.count(503) + [200] for answers in hit))
+    _answered(s)
 
 
 @cause("connections-ended")
@@ -300,7 +307,7 @@ def standby_missing(s):
     s.sleep(2, 3)
     s.settle()
     s.fact("commits waited", len(s.sampled("waits_for_a_standby", 1)) >= 4)
-    s.fact("the database answered", 0 not in s.sampled("database_answers", 0))
+    _answered(s)
 
 
 def _is_missing(s, sql, code):

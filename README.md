@@ -21,8 +21,8 @@ that records real failures:
 | [What it has to survive](docs/contract.md) | 38 things that can happen, and what must be true afterwards. Four more come later |
 | [The grader](grader) | Code without a model, a network or a package. It runs every claim of an answer again, and believes nothing that a model wrote |
 | [The recorder](recorder) | Runs webhook-platform as it is, lets one thing go wrong, and writes down what can be seen. 50 causes, 20 of them in pairs that should look the same |
-| [What a cause needs](evidence/causes.txt) | What has to be shown before a cause may be named. Drafted by Claude and corrected by the owner, and so far it is a form |
-| [Tests that can fail](tests/wrong.py) | More than 300 mistakes that are easy to make, one at a time. The tests have to notice each of them, and each test has to be able to fail |
+| [What a cause needs](evidence/causes.txt) | What has to be shown before a cause may be named. Drafted by Claude and approved by the owner. So far 12 of the 30 causes that can be known have their lines |
+| [Tests that can fail](tests/wrong.py) | More than 500 mistakes that are easy to make, one at a time. The tests have to notice each of them, and each test has to be able to fail |
 
 The numbers of each run are on its summary page under [Actions](../../actions/workflows/ci.yml).
 
@@ -42,18 +42,19 @@ flowchart LR
 - **No answer is not "I don't know".** A refusal, a cut-off text or a limit that stopped the run is a result of its own.
 - **The table of causes is checked without a model.** For each recording it may let only the true cause through. Then no wrong cause
   can go out, whatever a model writes. Its price: with that, code alone finds every cause. So the agent is never compared with
-  nothing, and nobody should read its score as better than rules.
+  nothing, and nobody should read its score as better than rules. In each pull request 50 failures are recorded anew, and the table is
+  tried on them, as far as it has lines.
 - **The harness can be wrong as well.** If another model replied, or a tool showed what is not there, there is no result.
 
 ## What it does not do yet
 
 - There is no agent and no model in here. The recorder runs on GitHub, and no recording has been published yet.
-- The table of causes is still a form.
+- The table of causes is not complete. 18 of the 30 causes that can be known have no lines yet, so no score is published.
 - It does not run anywhere but in tests. AWS, Azure and Google Cloud come later.
 
 ## Run the tests
 
-They need Python 3.10 or newer and nothing else.
+They need Python 3.10 or newer, bash and jq.
 
 ```bash
 bash .github/scripts/tests.sh
@@ -69,9 +70,10 @@ bash .github/scripts/record.sh sample
 ## Who made this
 
 Directed and approved by Luis Orozco. Code, tests and texts are written by Claude, an AI agent that proposes its changes under an
-identity of its own. What a cause needs and the runbooks are drafted by Claude and corrected by the owner, and each line that the owner
-wrote or changed is marked. So far both are empty forms. The rule for two causes that are true at once (the answer is the mistake in
-the program) was proposed by Claude and decided by the owner. The word `never` below twenty causes is nobody's judgement: it has to
-follow from a check of the recordings that is still to come.
+identity of its own. What a cause needs and the runbooks: Claude drafts, the owner corrects, and each line that the owner wrote or
+changed is marked. So far 32 lines are there, for 12 causes. They were drafted by Claude and approved by the owner, with two small
+changes that Claude had proposed. The owner changed no line, so 0 of them are marked. The runbooks are an empty form. The rule for two
+causes that are true at once (the answer is the mistake in the program) was proposed by Claude and decided by the owner. The word
+`never` below twenty causes is nobody's judgement: it has to follow from a check of the recordings that is still to come.
 
 Licensed under the [Apache License 2.0](LICENSE), see also [NOTICE](NOTICE).

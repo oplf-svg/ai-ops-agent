@@ -4,9 +4,11 @@
 # If two of them are true, the answer is the mistake in the program: without it, the other one would have done no harm. The agent is
 # told so.
 #
-# Below each cause stands what has to be shown before it may be named, drafted by Claude and corrected by the owner. "# owner" stands
-# above each line that the owner wrote or changed. So far it is an empty form. A failure can be graded as soon as its own cause has its
-# lines. Numbers are published only when all of them have. The form, with a cause that is made up:
+# Below each cause stands what has to be shown before it may be named, drafted by Claude and approved by the owner. "# owner" stands
+# above each line that the owner wrote or changed. So far twelve have their lines, two of five in each list: the eight of the first and
+# the four of the second whose code has the smallest SHA-256, so which ones was nobody's choice. The owner approved them as they were
+# drafted, with two small changes that Claude had proposed, so no line is marked. A failure can be graded as soon as its own cause has
+# its lines. Numbers are to be published only when all of them have. The form, with a cause that is made up:
 #
 #   kettle-boiled-dry: The kettle was on, and there was no water in it.
 #     process kind=worker exit=137 say exit
@@ -20,7 +22,8 @@
 
 # Something outside of the program.
 
-body-too-large: A shop sends bodies that are larger than allowed, and they are refused.
+body-too-large: Bodies that are larger than allowed are sent to a feed, and they are refused.
+  log what=refused reason=too_large say reason
 
 feed-unknown: Somebody sends to a feed that does not exist.
 
@@ -29,22 +32,43 @@ api-ended-before-storing: A copy of the API ended after a request came and befor
 api-ended-after-storing: A copy of the API ended after the event was stored and before it answered.
 
 worker-ended-before-commit: A worker ended before its work on an event was committed.
+  process kind=worker exit=137 say exit
+  then log what=done event=$e attempt=2 say attempt
+  no log event=$e attempt=1
 
 worker-ended-after-commit: A worker ended after its work on an event was committed and before it said so.
+  process kind=worker exit=137 say exit
+  row table=inbox event=$e state=done attempts=1 say state
+  row table=orders event=$e say event
+  no log event=$e attempt=1
 
 worker-paused-past-claim: A worker stood still for longer than its claim, and another one took the event.
+  log what=lost_claim event=$e say what
+  log what=done event=$e say what
+  no series name=database_answers value=0
 
-transaction-ended-by-database: A worker stood still in its transaction, and the database ended it.
+transaction-ended-by-database: A worker stood still in its transaction, and the database ended the transaction.
+  log what=failed error=25P03 say error
 
 event-kills-its-worker: An event ends every worker that touches it.
 
 commit-answer-lost: The database committed, and its answer never arrived.
+  log what=failed event=$e error=broken say error
+  log what=given_back event=$e state=not_ours say state
+  row table=inbox event=$e state=done say state
+  no log what=done event=$e
 
 store-answer-lost: The database stored an event, and its answer never arrived.
+  log what=not_stored event=$e error=broken say error
+  then front event=$e status=200 say status
+  no front event=$e status=202
+  no series name=database_answers value=0
 
 connections-ended: Connections to the database were ended, and the database itself went on.
 
 database-restarted: The database ended and started again.
+  log error=refused|57P03 say error
+  then series name=database_answers value=1 say value
 
 database-hung: The database was there and did not answer for a while.
 
@@ -65,8 +89,12 @@ event-field-wrong: A shop sends events in which a field is missing or wrong.
 effect-before-mark: The program makes the effect of an event in one transaction and marks it as done in another one after that.
 
 mark-before-effect: The program marks an event as done in one transaction and makes its effect in another one after that.
+  process kind=worker exit=137 say exit
+  row table=inbox event=$e state=done say state
+  no row table=orders event=$e
 
 trouble-counted: The program counts trouble with the database as an attempt of the event.
+  log what=given_back state=aside reason=database_trouble say reason
 
 used-up-never-set-aside: The program never sets aside an event that has used up its attempts.
 
@@ -75,8 +103,14 @@ conflict-not-kept: The program says that another body came under a used id, and 
 yes-without-database: The program says yes to a shop although the event was not stored.
 
 unreadable-dropped: The program marks an event that it cannot understand as done.
+  log error=unreadable say error
+  row table=inbox event=$e state=done say state
+  no row table=orders event=$e
 
 total-not-added: The program replaces the total of a shop by the last amount.
+  row table=totals shop=$s cents=$c say cents
+  row table=orders shop=$s cents=$c say cents
+  2+ row table=orders shop=$s
 
 mistake-waited-out: The program waits for the end of a mistake that no waiting can help.
 
