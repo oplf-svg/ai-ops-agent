@@ -1,9 +1,11 @@
 """The parts of the recorder that need no database and no platform. What they write has to be what was seen, and no more."""
 
+import ast
 import base64
 import hashlib
 import hmac
 import http.server
+import inspect
 import json
 import pathlib
 import random
@@ -12,6 +14,7 @@ import signal
 import socket
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import types
@@ -413,14 +416,14 @@ class Cut(unittest.TestCase):
 class LostAnswers(unittest.TestCase):
     """One cause in a scene where nothing runs. So many answers should be lost, and this is what the shops were told."""
 
-    def recorded(self, lost, *told):
+    def recorded(self, lost, *told, answers=(1, 1, 1)):
         facts, nothing = [], lambda *_, **__: None
         CAUSES["store-answer-lost"].play(types.SimpleNamespace(
             random=types.SimpleNamespace(randint=lambda least, most: lost, sample=random.sample),
-            shops=types.SimpleNamespace(events=[types.SimpleNamespace(answers=answers) for answers in told]),
+            shops=types.SimpleNamespace(events=[types.SimpleNamespace(answers=one) for one in told]), sampled=lambda name, least: answers if name == "database_answers" else (),
             fact=lambda what, true: facts.append(bool(true)), api=nothing, open=nothing, wait=nothing, sleep=nothing, settle=nothing))
-        self.assertEqual(len(facts), 1)
-        return facts[0]
+        self.assertEqual(len(facts), 2)
+        return all(facts)
 
     def test_33_what_lost_its_answer_was_there_already(self):
         self.assertTrue(self.recorded(1, [202], [503, 200], [202]))
@@ -435,6 +438,10 @@ class LostAnswers(unittest.TestCase):
                 ("one more was lost", 1, [503, 200], [503, 200])):
             with self.subTest(what):
                 self.assertFalse(self.recorded(lost, *told))
+
+    def test_37_a_sample_that_was_too_slow_is_no_recording(self):
+        for answers in ((1, 0, 1), (0,), ()):
+            self.assertFalse(self.recorded(1, [202], [503, 200], answers=answers), answers)
 
 
 class Running(unittest.TestCase):
@@ -640,6 +647,20 @@ class Plan(unittest.TestCase):
         never = [cause for cause, needs in TABLE._needs.items() if needs is None]
         self.assertEqual([cause.code for cause in CAUSES.values() if cause.pair], never)
         self.assertEqual([CAUSES[code].pair for code in never], [number for number in range(1, 11) for _ in range(2)])
+
+    def test_38_what_leans_on_a_database_that_answers_is_recorded_with_one(self):
+        leans = {cause for cause, needs in TABLE._needs.items() if any(need.kind == "no" and ("name", "database_answers") in need.where for need in needs or ())}
+        def returns(node):
+            return any(not isinstance(one, (ast.FunctionDef, ast.Lambda)) and (isinstance(one, ast.Return) or returns(one)) for one in ast.iter_child_nodes(node))
+
+        def asks(play):
+            # As the last thing that the scene does, and always, because it looks at what there is by then.
+            (scene,) = ast.parse(textwrap.dedent(inspect.getsource(play))).body
+            return ast.unparse(scene.body[-1]) == "_answered(s)" and not returns(scene)
+
+        asks = {code for code, cause in CAUSES.items() if asks(cause.play)}
+        self.assertEqual(asks, leans | {"standby-missing"})
+        self.assertGreater(len(leans), 1)
 
     def test_38_four_parts_are_everything_once(self):
         parts = [task for number in range(1, 5) for task in chosen([f"{number}/4"])]

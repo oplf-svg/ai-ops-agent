@@ -73,11 +73,14 @@ class WhoMadeThis(unittest.TestCase):
         # More than is shown.
         self.assertNotRegex(text.lower(), "cannot approve|cannot merge|approve or merge|designed by|built by|reviewed by")
 
-    def test_who_drafts_and_who_corrects_is_the_same_everywhere(self):
-        for text in (README, PAGE, CAUSES, RUNBOOKS):
+    def test_who_drafts_and_who_approves_is_the_same_everywhere(self):
+        done, to_come = "drafted by claude and approved by the owner", "claude drafts it, and the owner corrects it"
+        for text, words in ((README, done), (PAGE, done), (CAUSES, done), (RUNBOOKS, to_come)):
             said = re.sub(r"[\s#]+", " ", text).lower()
-            self.assertIn("drafted by claude and corrected by the owner", said)
+            self.assertIn(words, said)
             self.assertNotIn("written by a person", said)
+            # As long as no line is marked, the owner has corrected none.
+            self.assertTrue("corrected" not in said or re.search(r"^ *# owner$", CAUSES, re.MULTILINE), words)
 
     def test_the_rule_for_two_causes_stands_where_it_is_needed(self):
         for text in (README, PAGE):
@@ -92,12 +95,35 @@ class WhoMadeThis(unittest.TestCase):
 
 
 class TableOfCauses(unittest.TestCase):
-    def test_the_table_can_be_read(self):
+    def setUp(self):
         table = read_table(CAUSES)
-        never = [cause for cause, needs in table._needs.items() if needs is None]
-        self.assertEqual((len(table.causes), len(never)), (50, 20))
-        for sentence in table.sentences.values():
+        self.can_be_known = {cause: needs for cause, needs in table._needs.items() if needs is not None}
+        self.sentences = table.sentences
+
+    def test_the_table_can_be_read(self):
+        self.assertEqual((len(self.sentences), len(self.can_be_known)), (50, 30))
+        for sentence in self.sentences.values():
             self.assertRegex(sentence, r"^[A-Z].*\.$")
+
+    def test_nobody_picked_the_first_ones(self):
+        drawn = set()
+        for words, number in (("Something outside of the program.", 8), ("A mistake in the program.", 4)):
+            codes = [code for code in re.findall(r"^([a-z0-9-]+): ", CAUSES.split(f"\n# {words}\n")[1].split("\n# ")[0], re.MULTILINE)]
+            drawn |= set(sorted(codes, key=lambda code: hashlib.sha256(code.encode()).hexdigest())[:number])
+        self.assertEqual({cause for cause, needs in self.can_be_known.items() if needs}, drawn)
+        self.assertEqual(len(drawn), 12)
+
+    def test_the_first_page_says_how_many_lines_there_are_and_whose(self):
+        filled = [needs for needs in self.can_be_known.values() if needs]
+        owners = len(re.findall(r"^ *# owner$", CAUSES, re.MULTILINE))
+        # A remark that starts like it, and is not it, would not be counted.
+        self.assertEqual(len(re.findall(r"^\s*#\s*owner", CAUSES, re.MULTILINE | re.IGNORECASE)), owners)
+        text = " ".join(README.split())
+        self.assertIn(f"So far {len(filled)} of the {len(self.can_be_known)} causes that can be known have their lines", text)
+        self.assertIn(f" {len(self.can_be_known) - len(filled)} of the {len(self.can_be_known)} causes that can be known have no lines yet", text)
+        self.assertIn(f"So far {sum(map(len, filled))} lines are there, for {len(filled)} causes. ", text)
+        self.assertIn("The owner changed no line, so 0 of them are marked. " if owners == 0 else f"so {owners} of them are marked. ", text)
+        self.assertEqual("changed no line" in text, owners == 0)
 
     def test_the_example_in_the_table_can_be_read(self):
         example = "\n".join(line.removeprefix("#   ") for line in CAUSES.split("\n") if line.startswith("#   "))

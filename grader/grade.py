@@ -97,16 +97,21 @@ def grade(case, run, recording, table, runbooks):
     return result(bare, decision=decision, answer=answer)
 
 
-def check_table(table, failures):
-    """What the table gets wrong about pairs of a case and its recording, if somebody showed all that there is.
-
-    If nothing is wrong, then no wrong cause can go out for these recordings, whatever a model writes. That can only be said of a
-    complete table.
+def wrong_about(table, failures):
+    """What the table gets wrong about pairs of a case and its recording, if somebody showed all that there is. A cause that has no lines
+    yet cannot be shown, and no other one may be shown in its place.
     """
-    table.complete()
     found = []
     for case, recording in failures:
-        possible, right = table.possible(recording), {case.truth} if case.knowable else set()
+        possible, right = table.possible(recording), {case.truth} - {NONE, *table.open}
         found += [f"{case.id}: {cause} could be shown as well" for cause in sorted(possible - right)]
         found += [f"{case.id}: {cause} cannot be shown" for cause in sorted(right - possible)]
     return found
+
+
+def check_table(table, failures):
+    """The same for a table that is complete. If nothing is wrong, then no wrong cause can go out for these recordings, whatever a model
+    writes.
+    """
+    table.complete()
+    return wrong_about(table, failures)
