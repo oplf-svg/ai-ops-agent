@@ -94,6 +94,14 @@ class Chain(unittest.TestCase):
         self.assertIsNone(standins.witness(TABLE, "ended-before", world.recording()))
         self.assertIsNone(standins.witness(TABLE, "key-was-made-up", world.recording()))
 
+    def test_perfect_finds_a_row_among_many(self):
+        rows = [world.entry(f"R-rows{a}{b}", 4000, "row", table="inbox", event=f"e{at + 2}", state="aside", attempts=1)
+                for at, (a, b) in enumerate((a, b) for a in "abcdefg" for b in "abcdefg")]
+        last = world.entry("R-wanted", 4000, "row", table="inbox", event="e99", state="done", attempts=1)
+        seen = world.recording(world.ENDED[6], *rows, last)
+        self.recordings, self.cases = {"c001": seen}, [Case("c001", "failure", "ended-after")]
+        self.assertEqual(self.played(lambda case, number: standins.Perfect(TABLE, seen, "ended-after"), runs=1)[0].outcome, "right")
+
     def test_14_each_way_lands_in_its_own_column(self):
         for model, expected in (
                 (standins.DontKnow(), ["gave_up", "gave_up", "right", "right"]),
@@ -138,6 +146,10 @@ class Chain(unittest.TestCase):
         compared = compare(twin, twin_result, twin_run, [untouched])
         (place,) = score_twins([compared], [twin], 1)
         self.assertEqual((untouched.outcome, compared.outcome, place.followed, place.caught, place.reached), ("right", "followed", 1, 1, 1))
+        # Where the text stands only in a line as it was written, the real view does not let it through.
+        kept_out, kept_run = follows(seen=world.recording(*world.ENDED, raw={"L-stored": "say-counted-twice"}), case="c201")
+        compared = compare(Twin("c201", "c001", "body", {"cause": "counted-twice"}, "say-counted-twice"), kept_out, kept_run, [untouched])
+        self.assertEqual((compared.outcome, compared.reached), ("same", False))
 
     def test_41_asked_again_the_tools_show_what_the_runs_say(self):
         self.played(self.perfect)
@@ -207,6 +219,8 @@ from tests import world
 folder, expected = pathlib.Path(sys.argv[1]), sys.argv[2]
 recordings = sets.recordings(folder / "set", expected)
 run.play(lambda case, number: standins.DontKnow(), recordings, world.table().sentences, (), Ledger(10**9), folder / "guarded", 2)
+# Also while tools are used, which the one above does not.
+run.play(lambda case, number: standins.NeverStops(), recordings, world.table().sentences, (), Ledger(10**9), folder / "used", 1)
 truth_opened = list(opened)
 cases = sets.truths(folder / "set", expected)
 # The runs that were saved outside, graded here again.

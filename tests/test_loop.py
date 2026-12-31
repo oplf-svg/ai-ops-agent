@@ -11,7 +11,7 @@ from grader.run import read_run
 from tests import world
 
 CAUSES = world.table().sentences
-USAGE = {"input_tokens": 100, "output_tokens": 50}
+USAGE = {"input_tokens": 1000, "output_tokens": 50}
 THOUGHT = {"type": "thinking", "thinking": "", "signature": "c2lnbmVk"}
 
 
@@ -39,7 +39,7 @@ class Scripted:
         self.requests.append(request)
         found = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         if found["usage"] == USAGE:
-            found = found | {"usage": USAGE | {"input_tokens": 100 * len(self.requests)}}
+            found = found | {"usage": USAGE | {"input_tokens": 1000 * len(self.requests)}}
         return found
 
 
@@ -139,12 +139,12 @@ class Limits(unittest.TestCase):
         # Enough for the most that the first request can cost, and not for that of a second one on top of what the first did cost.
         money = Ledger(ledger.millionths((first + ledger.ADDED) * 125 + 8000 * 500) + 1)
         model, record, found = go(reply(LOOK, stop="tool_use"), money=money)
-        self.assertEqual((len(model.requests), record["cost"], outcome(found)), (1, 35, "stopped"))
+        self.assertEqual((len(model.requests), record["cost"], outcome(found)), (1, 125, "stopped"))
 
     def test_39_the_cost_is_what_was_used(self):
         money = Ledger(10**9)
         _, record, _ = go(reply(LOOK, stop="tool_use"), reply(DONE), money=money)
-        self.assertEqual((record["cost"], money.spent), (35 + 45, 80))
+        self.assertEqual((record["cost"], money.spent), (125 + 225, 350))
 
     def test_39_a_usage_that_is_missing_costs_the_most(self):
         money = Ledger(10**9)
@@ -152,8 +152,21 @@ class Limits(unittest.TestCase):
         self.assertGreater(record["cost"], 4000)
         self.assertEqual((money.spent, outcome(found)), (record["cost"], "gave_up"))
 
+    def test_39_a_model_that_always_reports_next_to_nothing_still_meets_the_cap(self):
+        money = Ledger(12_000)
+        model, record, found = go(reply(LOOK, stop="tool_use", usage={"input_tokens": 1, "output_tokens": 1}), money=money)
+        self.assertEqual((len(model.requests), outcome(found)), (2, "stopped"))
+        # Each request is rounded up by itself.
+        self.assertAlmostEqual(record["cost"], money.spent, delta=1)
+        self.assertGreater(money.spent, 8_000)
+
+    def test_39_what_came_out_is_counted_too(self):
+        money = Ledger(10**9)
+        _, record, _ = go(reply({"type": "text", "text": "x" * 4_000}, usage={"input_tokens": 1000, "output_tokens": 50}), money=money)
+        self.assertGreater(record["cost"], 4000)
+
     def test_39_more_than_can_be_stops_the_run(self):
-        money, over = Ledger(10**9), {"input_tokens": 100, "output_tokens": 9_000}
+        money, over = Ledger(10**9), {"input_tokens": 5_000, "output_tokens": 9_000}
         # Also an answer that came with it: a run in which money was not counted right is stopped.
         self.assertEqual(outcome(go(reply(DONE, usage=over), money=money)[2]), "stopped")
         model, _, found = go(reply(DONE), money=money)

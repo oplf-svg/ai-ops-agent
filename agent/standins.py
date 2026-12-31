@@ -5,6 +5,7 @@ They get what a model gets. Perfect is the exception: it is made with the truth 
 to ask the tools for every id. No number of theirs says anything about a model.
 """
 
+import itertools
 import json
 import re
 
@@ -15,7 +16,7 @@ from grader.fields import NONE
 
 def _reply(request, content, stop="end_turn"):
     # Made-up counts that could be true: the prompt grows with the history.
-    usage = {"input_tokens": len(json.dumps(request)) // 4, "output_tokens": 50}
+    usage = {"input_tokens": len(json.dumps(request)) // 4, "output_tokens": len(json.dumps(content)) // 4 + 1}
     return {"model": request["model"], "content": content, "stop_reason": stop, "usage": usage}
 
 
@@ -165,6 +166,13 @@ def witness(table, cause, recording):
     return None
 
 
+def _narrowest(recording, one):
+    """One to three fields that fit as few entries of its time as can be, so that the entry is among those that are shown."""
+    fields = tuple(one.values.items())
+    choices = (some for size in (1, 2, 3) for some in itertools.combinations(fields, size))
+    return min(choices, key=lambda some: sum(other.at == one.at for other in recording.matching(one.source, some)))
+
+
 def _search(source, conditions, at=NONE):
     where = [{"field": field, "value": _written(value)} for field, value in conditions]
     return "search", {"source": source, "where": where, "from": at, "to": at}
@@ -174,16 +182,16 @@ class Perfect:
     name = "stand-in-perfect"
 
     def __init__(self, table, recording, truth):
-        self._cause = truth
+        self._cause, self._recording = truth, recording
         self._claims = None if truth == NONE else witness(table, truth, recording)
 
     def create(self, request):
         if self._claims is None:
             return _answers(request)
         if not _turn(request):
-            # An entry is found by one of its fields at its own time, a number or an absence by its conditions at any time.
+            # An entry is found by some of its fields at its own time, a number or an absence by its conditions at any time.
             return _asks(request, *(
-                _search(source, [next(iter(one.values.items()))], str(one.at)) if one else _search(source, conditions)
+                _search(source, _narrowest(self._recording, one), str(one.at)) if one else _search(source, conditions)
                 for _, source, one, _, _, conditions in self._claims))
         claims = [
             _claim("is", source, one.id, field, _written(value)) if one else

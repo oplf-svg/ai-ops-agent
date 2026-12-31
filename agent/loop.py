@@ -49,12 +49,13 @@ def run(model, recording, causes, runbooks, money, case, number):
         # What the model has not had before: all of the first request, and then what the tools showed.
         sent += [body] if new is None else new
         response = model.create(json.loads(body))
-        settled = money.settle(reservation, response.get("usage"), prompt)
-        cost, prompt = cost + settled.cost, settled.prompt
-        said.append(response["model"])
         stop, content = response["stop_reason"], response["content"]
         uses = _of_type(content, "tool_use")
         text = "".join(block["text"] for block in _of_type(content, "text"))
+        written = text + "".join(json.dumps(use["input"]) for use in uses)
+        settled = money.settle(reservation, response.get("usage"), prompt, written)
+        cost, prompt = cost + settled.cost, settled.prompt
+        said.append(response["model"])
         stopped = bool(money.closed)
         if stop != "tool_use" or stopped:
             # Nothing is run for a reply that was refused or cut off. A tool that does not exist was still tried.

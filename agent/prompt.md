@@ -20,12 +20,16 @@ showed you, counts for nothing.
 - `count`: so many entries of this source fit these conditions. `sum`: added up, this field of those entries is this. `none`: no
   entry of this source fits these conditions. For these three, `evidence` is the id of a search that you made with exactly these
   conditions, from "none" to "none". None of them holds in a source that was not recorded all the time.
+- `verdict` is `cause` or `not_enough`. With `cause`, name it and show it with 1 to 12 claims. With `not_enough`, `cause` is
+  "none". `value` is always "none". `runbook` is "none", unless one stands in the form and goes with the cause.
+- In a `count` and a `none` claim, `field` is "none". In a `none` claim, `value` is "none" as well.
+- A field that a tool does not show is empty. A process without `exit` still ran at the end, and a request without `status` got
+  no answer.
 - Write values as the tools show them, "yes" or "no" for true or false, and "none" for a field that is empty.
 - Show what decides it: the claims have to be enough for the cause, not only true.
 - If two of the causes are true at once, the answer is the mistake in the program, because without it the other one would have
   done no harm.
 - If what was recorded does not decide between causes, answer `not_enough`. Do not pick the likelier one.
-- There are no runbooks to propose unless one stands in the form.
 
 ## The causes
 

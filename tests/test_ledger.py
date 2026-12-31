@@ -60,6 +60,13 @@ class Money(unittest.TestCase):
                 money, reservation = self.reserved()
                 self.assertEqual((money.settle(reservation, wrong).cost, money.spent), (SET_ASIDE, SET_ASIDE))
 
+    def test_39_too_little_to_be_true_is_not_believed(self):
+        # 8,000 bytes went in, and 2,000 came out.
+        for low, cost in ((usage(input=399), SET_ASIDE), (usage(output=99), SET_ASIDE), (usage(input=400), 90)):
+            with self.subTest(usage=low):
+                money, reservation = self.reserved()
+                self.assertEqual(money.settle(reservation, low, written="y" * 2_000).cost, cost)
+
     def test_39_a_prompt_cannot_shrink(self):
         money, reservation = self.reserved()
         settled = money.settle(reservation, usage(input=999), before=1000)
