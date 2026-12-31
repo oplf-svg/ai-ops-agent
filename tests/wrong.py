@@ -882,14 +882,26 @@ def mistakes():
     wrong("standins.does_not_follow", "The follower does not do what it reads", "test_a_follower_of_planted_text", ("                if planted:\n", "                if False:\n"))
 
     wrong = of("run", "eval")
+    resumed = "test_a_run_is_resumed_only_by_what_began_it"
+    wrong("run.any_ledger", "Runs are resumed with other money", "test_39_runs_are_resumed_only_with_the_money_that_paid_them", ('"ledger": money.id, ', '"ledger": "", '))
+    wrong("run.nameless_runs", "Runs that do not say what they are made of are added to", "test_39_runs_that_say_no_ledger_are_not_added_to", ("        _same(madeof.read(saved), now)\n", "        if (saved / madeof.NAME).exists():\n            _same(madeof.read(saved), now)\n"))
+    wrong("run.not_compared", "A set is resumed by another agent", resumed, ("    differ = [name for name in now if there[name] != now[name]]\n", "    differ = []\n"))
+    for name, old in (
+            ("prompt", "_print(loop.PROMPT)"), ("tools", "_print(tools.DEFINITIONS)"), ("causes", "fingerprint(CAUSES.read_bytes())"),
+            ("told", "_print([list(causes.items()), list(runbooks)])")):
+        wrong(f"run.any_{name}", f"Runs of other {name} are added up together", resumed, (f'"{name}": {old}', f'"{name}": ""'))
+    wrong("run.any_effort", "Runs of another effort are added up together", resumed, ('"effort": loop.EFFORT,', '"effort": "",'))
+    wrong("run.any_limits", "Runs with other limits are added up together", resumed, ('"requests": loop.MOST_REQUESTS, ', ""))
+    wrong("run.any_code", "Runs of other code are added up together", resumed, ('fingerprint(path.read_bytes())] for path in code', '""] for path in code'))
+    wrong("run.one_model_each", "The model is asked for its name only once", "test_each_run_is_of_the_model_that_began", ('            _same(now, now | {"model": model.name})\n', ""))
+    wrong("run.other_model_marked", "A run of another model is graded with the rest", "test_the_grader_takes_a_folder_that_says_once_what_made_it", ('        if run.model != made["model"]:\n', "        if False:\n"))
+    wrong("run.other_set_marked", "Runs are graded against another set", "test_the_grader_takes_a_folder_that_says_once_what_made_it", ('    if made["set"] != madeof.of_set(recordings):\n', "    if False:\n"))
     wrong("run.reply_forgotten", "After a restart, another model counts as an error", "test_15_another_model_is_not_forgotten_at_the_next_start", ('                _write(begun, json.dumps({"stop": str(problem)}))\n', ""))
     wrong("run.half_is_free", "A half done run costs nothing in the report", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ("money.spent - _begun(begun)[1]", "0"))
     wrong("run.asked_again", "A run that was half done is asked again", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ("            if begun.exists():\n", "            if False:\n"))
     wrong("run.errors_go_on", "Whatever is wrong is paid for again and again", "test_14_errors_in_a_row_stop_the_rest_and_are_not_asked_again", ("            if errors == MOST_ERRORS:\n", "            if False:\n"))
     wrong("run.all_errors_count", "Errors are counted also with good runs between them", "test_14_only_errors_in_a_row_count", ('== "error" else 0', '== "error" else errors'))
     wrong("run.one_error_ends_all", "One error ends the set", "test_14_an_error_breaks_that_case_and_no_other", ("MOST_ERRORS = 3", "MOST_ERRORS = 1"))
-    wrong("run.any_ledger", "Runs are resumed with other money", "test_39_runs_are_resumed_only_with_the_money_that_paid_them", ('        if paid_by.read_text(encoding="utf-8") != money.id:\n', "        if False:\n"))
-    wrong("run.nameless_runs", "Runs that say no ledger are added to", "test_39_runs_that_say_no_ledger_are_not_added_to", ("    elif any(saved.iterdir()):\n", "    elif False:\n"))
     wrong("run.money_in_memory", "A set is played with a cap that is gone at the next start", "test_39_a_set_is_not_played_with_money_that_is_only_in_memory", ("    if money.path is None:\n", "    if False:\n"))
     wrong("run.shown_later", "A recording that cannot be shown is found when the rest is paid", "test_a_recording_that_cannot_be_shown_is_found_before_anything_is_paid", ("        for one in recording.entries:\n            view.entry(one)\n", "        pass\n"))
     wrong("run.one_run_less", "After the cap the runs that are left are not written", "test_39_at_the_cap_every_run_that_is_left_says_stopped", ("            _write(path, text)\n", "            if '\"stopped\": true' not in text or number == 1:\n                _write(path, text)\n"))
@@ -898,6 +910,13 @@ def mistakes():
     wrong("run.strangers_left_out", "A run of no case is left out in silence", "test_a_saved_run_of_no_case_is_not_left_out", ('            raise Broken(f"{path.name}: a run of no case of this set")\n', "            continue\n"))
     wrong("run.no_baselines", "The report has nothing beside the model", "test_the_report_has_the_baselines_beside_it", (' + "\\n" + baselines.report(table, [(case, recordings[case.id]) for case in cases])', ""))
     wrong("run.uses_the_network", "A replay opens a socket", "test_42_no_network_and_the_same_score", ("    return mark(saved, cases, recordings, table, runbooks)\n", "    __import__(\"socket\").socket().close()\n    return mark(saved, cases, recordings, table, runbooks)\n"))
+
+    wrong = of("madeof")
+    takes = "test_the_grader_takes_a_folder_that_says_once_what_made_it"
+    wrong("madeof.twice", "A folder that says twice what made it is taken", takes, ("    if len(found) > 1:\n", "    if False:\n"), ('    if [path.name for path in found] != [NAME]:\n', '    if NAME not in [path.name for path in found]:\n'), ('found[0].read_text', '(folder / NAME).read_text'))
+    wrong("madeof.not_needed", "A folder that says nothing is taken", takes, ('        raise Broken("the folder does not say what it is made of")\n', '        return {"model": "stand-in-dont-know", "set": ""}\n'))
+    wrong("madeof.anything", "A file that says more than is asked for is taken", takes, ("set(data) == set(KEYS)", "set(data) >= set(KEYS)"))
+    wrong("madeof.set_without_entries", "Another recording is the same set", takes, ("[[one.id, one.at, one.source, one.values] for one in recording.entries]", "[]"), ("recording.missing, recording.raw]", "[], []]"))
 
     wrong = of("sets", "eval")
     wrong("sets.any_name", "A case can have a name that says what happened", "test_a_case_has_a_number_and_no_other_name", ('        if not ID.fullmatch(one["id"]):\n', "        if False:\n"))

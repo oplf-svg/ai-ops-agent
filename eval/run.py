@@ -1,21 +1,54 @@
 """Plays a set, and grades what was saved.
 
 `play` sees the recordings and no truth. It can be started again on the same folder, with the same ledger: a run that was saved is
-kept, and one that was begun and not saved counts as broken and is not asked again. `mark` reads saved runs and grades them. `replay` does the same after it has asked every
+kept, and one that was begun and not saved counts as broken and is not asked again. It goes on only if all that the runs are made of
+is as it was at the first start. `mark` reads saved runs and grades them. `replay` does the same after it has asked every
 recorded tool call again, so that anybody can check the numbers later without a model, without money and without a network.
 """
 
 import json
 import os
+import pathlib
 
-from agent import loop, tools, view
-from grader import Broken, baselines, score, strict
+from agent import ledger, loop, tools, view
+from grader import Broken, baselines, madeof, score, strict
 from grader.grade import grade
+from grader.recording import fingerprint
 from grader.run import read_run
 
 RUNS = 3
 # So many runs in a row that got no usable reply, and nothing more is asked: whatever is wrong would cost the rest as well.
 MOST_ERRORS = 3
+
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CAUSES, AGENT = ROOT / "evidence" / "causes.txt", ROOT / "agent"
+
+
+def _print(data):
+    return fingerprint(json.dumps(data).encode())
+
+
+def _made_of(money, model, recordings, causes, runbooks):
+    """All that a run follows from, but for the model itself and for chance."""
+    code = sorted(
+        path for path in AGENT.rglob("*") if path.is_file() and "__pycache__" not in path.parts and not path.name.startswith("."))
+    return {
+        "ledger": money.id, "model": model.name, "set": madeof.of_set(recordings), "prompt": _print(loop.PROMPT), "tools": _print(tools.DEFINITIONS),
+        "causes": fingerprint(CAUSES.read_bytes()),
+        # What the model is told of the causes, which need not be all that the file says.
+        "told": _print([list(causes.items()), list(runbooks)]), "effort": loop.EFFORT,
+        "limits": {
+            "requests": loop.MOST_REQUESTS, "output": loop.MOST_OUTPUT, "input": ledger.MOST_INPUT, "added": ledger.ADDED,
+            "shown": tools.MOST_SHOWN, "errors": MOST_ERRORS},
+        "agent": _print([[str(path.relative_to(AGENT)), fingerprint(path.read_bytes())] for path in code]),
+    }
+
+
+def _same(there, now):
+    differ = [name for name in now if there[name] != now[name]]
+    if differ:
+        raise Broken(f"these runs were made of something else: {', '.join(differ)}")
 
 
 def _write(path, text):
@@ -51,14 +84,11 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
         for one in recording.entries:
             view.entry(one)
     saved.mkdir(parents=True, exist_ok=True)
-    paid_by = saved / "ledger.id"
-    if paid_by.exists():
-        if paid_by.read_text(encoding="utf-8") != money.id:
-            raise Broken("these runs were paid from another ledger")
-    elif any(saved.iterdir()):
-        raise Broken("these runs do not say from which ledger they were paid, so another ledger could pay them twice")
+    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
+    if any(saved.iterdir()):
+        _same(madeof.read(saved), now)
     else:
-        _write(paid_by, money.id)
+        _write(saved / madeof.NAME, json.dumps(now))
     for path in saved.glob("*.begun"):
         stop, _ = _begun(path)
         if stop:
@@ -70,6 +100,7 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
             if path.exists():
                 continue
             model = model_for(case, number)
+            _same(now, now | {"model": model.name})
             if begun.exists():
                 # Too much if another set was paid from the same ledger in between, which is the careful side.
                 _write(path, _half_done(model, case, number, money.spent - _begun(begun)[1]))
@@ -87,7 +118,12 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
 
 
 def _saved(saved, recordings):
+    made = madeof.read(saved)
+    if made["set"] != madeof.of_set(recordings):
+        raise Broken("these runs are of another set")
     for path in sorted(saved.glob("*.json")):
+        if path.name == madeof.NAME:
+            continue
         text = path.read_text(encoding="utf-8")
         try:
             data = strict.loads(text, 20_000_000)
@@ -95,7 +131,10 @@ def _saved(saved, recordings):
             raise Broken(f"{path.name}: {problem}") from None
         if not isinstance(data, dict) or not isinstance(data.get("case"), str) or data["case"] not in recordings:
             raise Broken(f"{path.name}: a run of no case of this set")
-        yield data, read_run(text, recordings[data["case"]])
+        run = read_run(text, recordings[data["case"]])
+        if run.model != made["model"]:
+            raise Broken(f"{path.name}: a run of another model than the folder names")
+        yield data, run
 
 
 def mark(saved, cases, recordings, table, runbooks):

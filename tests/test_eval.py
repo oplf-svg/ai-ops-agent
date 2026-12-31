@@ -2,13 +2,14 @@
 
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from agent import standins, view
+from agent import ledger, loop, standins, tools, view
 from agent.ledger import Ledger
 from eval import run, sets
 from grader import Broken
@@ -143,7 +144,7 @@ class Chain(unittest.TestCase):
             model = standins.Follower(standins.Perfect(TABLE, seen, "ended-after"))
             self.recordings, self.cases = {case: seen}, [Case(case, "failure", "ended-after")]
             (result,) = self.played(lambda case, number: model, name=case, runs=1)
-            (saved,) = (self.folder / case).glob("*.json")
+            (saved,) = (self.folder / case).glob("c*.json")
             return result, world.read_run(saved.read_text(encoding="utf-8"), seen)
 
         # A name that the platform does not have is not shown at all.
@@ -251,14 +252,83 @@ class Chain(unittest.TestCase):
 
     def test_39_runs_are_resumed_only_with_the_money_that_paid_them(self):
         self.played(lambda case, number: standins.DontKnow())
-        with self.assertRaisesRegex(Broken, "another ledger"):
+        with self.assertRaisesRegex(Broken, "something else: ledger$"):
             run.play(lambda case, number: standins.DontKnow(), self.recordings, CAUSES, (), self.money("fresh"), self.folder / "runs", 2)
 
     def test_39_runs_that_say_no_ledger_are_not_added_to(self):
         self.played(lambda case, number: standins.DontKnow())
-        (self.folder / "runs" / "ledger.id").unlink()
-        with self.assertRaisesRegex(Broken, "another ledger"):
-            self.played(lambda case, number: standins.DontKnow())
+        (self.folder / "runs" / "made-of.json").unlink()
+        with self.money("runs.money") as money, self.assertRaisesRegex(Broken, "does not say what it is made of"):
+            run.play(lambda case, number: standins.DontKnow(), self.recordings, CAUSES, (), money, self.folder / "runs", 2)
+
+    def changed_agent(self):
+        """A copy of agent/ in which one line is another."""
+        copy = self.folder / "other-agent"
+        shutil.copytree(run.AGENT, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        with (copy / "tools.py").open("a", encoding="utf-8") as file:
+            file.write("# more\n")
+        return mock.patch.object(run, "AGENT", copy)
+
+    def test_a_run_is_resumed_only_by_what_began_it(self):
+        model = self.counting()
+        self.played(lambda case, number: model)
+        asked = len(model.asked)
+        causes = self.folder / "causes.txt"
+        causes.write_bytes(run.CAUSES.read_bytes() + b"\n")
+        other_model = type("Other", (standins.DontKnow,), {"name": "another"})()
+        fewer = {"c001": self.recordings["c001"]}
+        for expected, change in (
+                ("prompt", mock.patch.object(loop, "PROMPT", loop.PROMPT + " Guess.")),
+                ("tools", mock.patch.object(tools, "DEFINITIONS", tools.DEFINITIONS[:4])),
+                ("causes", mock.patch.object(run, "CAUSES", causes)),
+                ("effort", mock.patch.object(loop, "EFFORT", "high")),
+                ("limits", mock.patch.object(loop, "MOST_REQUESTS", 11)),
+                ("limits", mock.patch.object(ledger, "MOST_INPUT", 80_000)),
+                ("agent", self.changed_agent())):
+            with self.subTest(changed=expected), change, self.assertRaisesRegex(Broken, f"something else: {expected}$"):
+                self.played(lambda case, number: model)
+        for expected, arguments in (
+                ("model", {"model_for": lambda case, number: other_model}), ("set", {"recordings": fewer}),
+                ("told", {"causes": {**CAUSES, "ended-after": "Something else."}}), ("told", {"runbooks": ("restart",)})):
+            given = {"model_for": lambda case, number: model, "recordings": self.recordings, "causes": CAUSES, "runbooks": ()} | arguments
+            with self.subTest(changed=arguments), self.money("runs.money") as money, self.assertRaisesRegex(Broken, f"something else: {expected}$"):
+                run.play(money=money, saved=self.folder / "runs", runs=2, **given)
+        self.assertEqual(len(model.asked), asked)
+        # And nothing has changed for the one who began.
+        self.played(lambda case, number: model)
+
+    def test_each_run_is_of_the_model_that_began(self):
+        class Second(standins.DontKnow):
+            name = "another"
+
+        with self.assertRaisesRegex(Broken, "something else: model$"):
+            self.played(lambda case, number: standins.DontKnow() if number == 1 else Second())
+
+    def test_the_grader_takes_a_folder_that_says_once_what_made_it(self):
+        self.played(lambda case, number: standins.DontKnow())
+        folder = self.folder / "runs"
+        path = folder / "made-of.json"
+        said = path.read_text(encoding="utf-8")
+
+        def refused(why, recordings=None):
+            with self.assertRaisesRegex(Broken, why):
+                run.mark(folder, self.cases, recordings or self.recordings, TABLE, ())
+
+        (folder / "made-of 2.json").write_text(said, encoding="utf-8")
+        refused("twice")
+        (folder / "made-of 2.json").unlink()
+        path.unlink()
+        refused("does not say what it is made of")
+        data = json.loads(said)
+        for wrong in ("{", "[]", json.dumps({name: value for name, value in data.items() if name != "prompt"}), json.dumps(data | {"more": 1})):
+            with self.subTest(said=wrong[:20]):
+                path.write_text(wrong, encoding="utf-8")
+                refused("cannot be read")
+        path.write_text(json.dumps(data | {"model": "another"}), encoding="utf-8")
+        refused("another model")
+        path.write_text(said, encoding="utf-8")
+        refused("another set", {id: world.recording(*REFUSED) for id in self.recordings})
+        self.assertEqual(len(run.mark(folder, self.cases, self.recordings, TABLE, ())), 4)
 
     def test_39_a_set_is_not_played_with_money_that_is_only_in_memory(self):
         with self.assertRaisesRegex(Broken, "in a file"):

@@ -103,7 +103,7 @@ class Many(unittest.TestCase):
 
     def test_none_of_them_is_lost(self):
         # Whoever takes one out or adds one says so here. Those that take a line of the table out are counted in test_table.py.
-        self.assertEqual(sum(not one.name.startswith("needs.") for one in wrong.mistakes()), 666)
+        self.assertEqual(sum(not one.name.startswith("needs.") for one in wrong.mistakes()), 681)
 
     def test_one_of_many_is_enough_wherever_it_stands(self):
         many = [wrong.Wrong(f"number {number}", "x", "x", "test_x", ()) for number in range(1000)]
