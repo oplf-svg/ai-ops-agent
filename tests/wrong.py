@@ -500,7 +500,7 @@ def mistakes():
     wrong("contract.example", "The example in the page is not in the form", "test_the_example_can_be_read", ('"value": "none", "runbook": "none"}', '"value": "none"}'))
     wrong("contract.outcome", "The page leaves out an outcome", "test_every_outcome_is_explained", ("| `broken` `refused` `cut_off`", "| `broken` `refused`"))
     wrong = of("README", ".", ".md")
-    wrong("readme.other_number", "The first page promises another number of rows", "test_the_first_page_says_the_same", ("38 things that can happen", "40 things that can happen"))
+    wrong("readme.other_number", "The first page promises another number of rows", "test_the_first_page_says_the_same", ("41 things that can happen", "40 things that can happen"))
     wrong("readme.dead_link", "A link of the first page leads nowhere", "test_the_links_of_the_first_page_lead_somewhere", ("(docs/contract.md)", "(docs/promises.md)"))
     wrong("readme.nobodys", "The first page does not say whose it is", "test_the_first_page_says_whose_it_is", ("Part of the public portfolio of ", "By "))
     wrong("readme.no_way_to_the_others", "The first page has no link to the other repositories", "test_the_first_page_says_whose_it_is", ("(https://github.com/oplf-svg)", "(https://github.com)"))
