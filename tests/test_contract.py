@@ -30,6 +30,11 @@ class Page(unittest.TestCase):
         later = PAGE.split("| | **Not built yet** | |\n")[1].split("\n\n")[0].split("\n")
         self.assertEqual([line[:20] for line in later if not re.match(r"\| \d+\* \|", line)], [])
 
+    def test_what_the_money_stop_cannot_do_is_said(self):
+        text = " ".join(PAGE.split())
+        self.assertIn("A copy of the ledger, or an old one that is put back, cannot be noticed here.", text)
+        self.assertIn("a small quota and a budget alert", text)
+
     def test_the_fields_of_each_source(self):
         for source, fields in FIELDS.items():
             row = re.search(rf"^\| `{source}` \|.*\|(.*)\|$", PAGE, re.MULTILINE)

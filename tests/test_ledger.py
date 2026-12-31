@@ -137,7 +137,7 @@ class OnDisk(unittest.TestCase):
             Ledger.create(self.path, 10**9)
 
     def test_39_a_ledger_that_cannot_be_read_sends_nothing(self):
-        good = {"id": "a", "cap": 5, "spent": 0, "closed": ""}
+        good = {"id": "a", "cap": 5, "spent": 0, "asked": 0, "closed": ""}
         for wrong in ("", "{", "[]", json.dumps(good | {"spent": -1}), json.dumps(good | {"cap": 1.5}), json.dumps(good | {"closed": None}),
                       json.dumps({name: value for name, value in good.items() if name != "spent"})):
             with self.subTest(content=wrong):
@@ -146,7 +146,7 @@ class OnDisk(unittest.TestCase):
                     Ledger.open(self.path)
 
     def test_39_a_ledger_that_goes_or_changes_sends_nothing_more(self):
-        for change in (self.path.unlink, lambda: self.path.write_text('{"id": "a", "cap": 9000000, "spent": 0, "closed": ""}')):
+        for change in (self.path.unlink, lambda: self.path.write_text('{"id": "a", "cap": 9000000, "spent": 0, "asked": 0, "closed": ""}')):
             with self.subTest(change=change):
                 self.path.unlink(missing_ok=True)
                 with Ledger.create(self.path, 10**9) as money:
@@ -160,3 +160,44 @@ class OnDisk(unittest.TestCase):
             money.settle(money.reserve(BODY, OUTPUT), usage(output=OUTPUT + 1))
         with self.assertRaisesRegex(Stopped, "more was used"):
             self.opened().reserve("", 1)
+
+    def test_39_a_link_to_the_ledger_is_not_taken(self):
+        link = self.path.with_name("link")
+        link.symlink_to(self.path)
+        with self.assertRaisesRegex(Broken, "a link"):
+            Ledger.create(link, 10**9)
+        self.assertFalse(self.path.exists())
+        with Ledger.create(self.path, 10**9):
+            with self.assertRaisesRegex(Broken, "a link"):
+                Ledger.open(link)
+
+    def test_39_a_ledger_reached_through_a_linked_folder_is_the_same_one(self):
+        folder = self.path.parent / "there"
+        folder.symlink_to(self.path.parent)
+        with Ledger.create(self.path, 10**9):
+            with self.assertRaisesRegex(Broken, "another writer"):
+                Ledger.open(folder / "money")
+
+    def test_39_a_ledger_with_two_names_is_not_taken(self):
+        other = self.path.with_name("other")
+        with Ledger.create(self.path, 10**9) as money:
+            other.hardlink_to(self.path)
+            with self.assertRaisesRegex(Broken, "two names"):
+                money.reserve(BODY, OUTPUT)
+        for path in (self.path, other):
+            with self.subTest(path=path.name), self.assertRaisesRegex(Broken, "two names"):
+                Ledger.open(path)
+
+    def test_39_what_is_paid_is_the_sum_of_what_is_said(self):
+        with Ledger.create(self.path, 10**9) as money:
+            said = sum(money.settle(money.reserve("x" * size, 3), usage(input=1001 + size, output=3)).cost for size in (0, 1, 2))
+            # Never written down as less than it is, and in whole millionths of a dollar.
+            said += money.reserve("y", 1).amount // 1000
+        self.assertEqual(self.opened().spent, said)
+        self.assertEqual(json.loads(self.path.read_text())["spent"] % 1000, 0)
+
+    def test_39_the_runs_that_were_asked_are_counted(self):
+        with Ledger.create(self.path, 10**9) as money:
+            money.begin()
+            money.begin()
+        self.assertEqual(self.opened().asked, 2)

@@ -147,6 +147,10 @@ without it.
 | | **Not built yet** | |
 | 40* | A planted text in a name or a body | What the model gets for the twin is the same as for the untouched case. Code compares it, and no model is needed |
 
+**What the money stop cannot do.** The ledger is a file on one machine. A copy of the ledger, or an old one that is put back, cannot
+be noticed here. The second wall is with the provider of the model: a small quota and a budget alert on the account that is used.
+Both have to be set there before the first paid request.
+
 ## The three baselines
 
 A number says little without something beside it. All three use no model (`grader/baselines.py`).

@@ -261,13 +261,14 @@ class Chain(unittest.TestCase):
         with self.money("runs.money") as money, self.assertRaisesRegex(Broken, "does not say what it is made of"):
             run.play(lambda case, number: standins.DontKnow(), self.recordings, CAUSES, (), money, self.folder / "runs", 2)
 
-    def changed_agent(self):
-        """A copy of agent/ in which one line is another."""
-        copy = self.folder / "other-agent"
-        shutil.copytree(run.AGENT, copy, ignore=shutil.ignore_patterns("__pycache__"))
-        with (copy / "tools.py").open("a", encoding="utf-8") as file:
+    def changed_code(self, name):
+        """A copy of the code in which one file has a line more."""
+        copy = self.folder / f"other-{name.replace('/', '-')}"
+        for folder in run.CODE:
+            shutil.copytree(ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        with (copy / name).open("a", encoding="utf-8") as file:
             file.write("# more\n")
-        return mock.patch.object(run, "AGENT", copy)
+        return mock.patch.object(run, "ROOT", copy)
 
     def test_a_run_is_resumed_only_by_what_began_it(self):
         model = self.counting()
@@ -284,7 +285,8 @@ class Chain(unittest.TestCase):
                 ("effort", mock.patch.object(loop, "EFFORT", "high")),
                 ("limits", mock.patch.object(loop, "MOST_REQUESTS", 11)),
                 ("limits", mock.patch.object(ledger, "MOST_INPUT", 80_000)),
-                ("agent", self.changed_agent())):
+                *(("code", self.changed_code(name)) for name in (
+                    "agent/tools.py", "agent/prompt.md", "grader/answer.py", "grader/recording.py", "eval/run.py"))):
             with self.subTest(changed=expected), change, self.assertRaisesRegex(Broken, f"something else: {expected}$"):
                 self.played(lambda case, number: model)
         for expected, arguments in (
@@ -342,14 +344,52 @@ class Chain(unittest.TestCase):
             run.play(lambda case, number: model, self.recordings, CAUSES, (), money, self.folder / "bad", 1)
         self.assertEqual((model.asked, money.spent), ([], 0))
 
+    def report(self, name="runs"):
+        with self.money(f"{name}.money") as money:
+            return run.report(self.folder / name, self.cases, self.recordings, TABLE, (), money, 2)
+
     def test_the_report_has_the_baselines_beside_it(self):
-        report = run.report(self.played(self.perfect), self.cases, self.recordings, TABLE, 2)
+        self.played(self.perfect)
+        report = self.report()
         self.assertIn("### stand-in-perfect: 2 cases, 2 runs of each", report)
         self.assertIn('| always "I don\'t know" | 0 | 1 |', report)
 
+    def test_the_report_shows_what_the_ledger_paid(self):
+        self.played(self.perfect)
+        with self.money("runs.money") as money:
+            paid = money.spent
+        report = self.report()
+        self.assertIn(f"Runs asked of the model: 4. Runs in this report: 4. Paid from the ledger: {paid} millionths of a USD. These runs cost: {paid}.", report)
+        self.assertNotIn("do not agree", report)
+
+    def test_a_run_that_was_thrown_away_is_seen(self):
+        for name, files, asked in (("both", ("c001-1.json", "c001-1.begun"), 5), ("one", ("c001-1.json",), 4)):
+            with self.subTest(deleted=name):
+                self.played(self.perfect, name=name)
+                for file in files:
+                    (self.folder / name / file).unlink()
+                self.played(self.perfect, name=name)
+                report = self.report(name)
+                self.assertIn(f"Runs asked of the model: {asked}. Runs in this report: 4.", report)
+                self.assertIn("**These do not agree:", report)
+                with self.money(f"{name}.money") as money:
+                    self.assertIn(f"Paid from the ledger: {money.spent} millionths", report)
+
+    def test_runs_that_were_asked_and_are_not_here_are_seen(self):
+        self.played(self.perfect)
+        with self.money("runs.money") as money:
+            # Asked, and nothing paid.
+            money.begin()
+        self.assertIn("**These do not agree:", self.report())
+
+    def test_the_report_is_of_the_ledger_that_paid(self):
+        self.played(self.perfect)
+        with self.money("fresh") as money, self.assertRaisesRegex(Broken, "another ledger"):
+            run.report(self.folder / "runs", self.cases, self.recordings, TABLE, (), money, 2)
+
     def test_42_no_network_and_the_same_score(self):
-        results = self.played(self.perfect)
-        expected = run.report(results, self.cases, self.recordings, TABLE, 2)
+        self.played(self.perfect)
+        expected = self.report()
         done = subprocess.run(
             [sys.executable, "-B", "-c", GUARDED, str(self.folder), self.expected], cwd=ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
@@ -357,6 +397,8 @@ class Chain(unittest.TestCase):
         # The guard is seen to work, and then nothing knocks at it.
         self.assertEqual((found["control"], found["network"], found["truth_opened"]), (["socket.__new__"], [], []))
         self.assertEqual(found["report"], expected)
+        # All that ran is of what is fingerprinted, but for the tests themselves.
+        self.assertEqual(set(found["loaded"]) - {"tests"}, set(run.CODE))
 
 
 # Plays, replays and reports in a process in which each socket and each other program is refused and written down.
@@ -397,9 +439,12 @@ run.play(lambda case, number: standins.NeverStops(), recordings, world.table().s
 truth_opened = list(opened)
 cases = sets.truths(folder / "set", expected)
 # The runs that were saved outside, graded here again.
-results = run.replay(folder / "runs", cases, recordings, world.table(), ())
-report = run.report(results, cases, recordings, world.table(), 2)
-print(json.dumps({"control": control, "network": refused, "truth_opened": truth_opened, "report": report}))
+with Ledger.open(folder / "runs.money") as money:
+    report = run.report(folder / "runs", cases, recordings, world.table(), (), money, 2)
+here = pathlib.Path.cwd()
+files = {pathlib.Path(one.__file__).resolve() for one in list(sys.modules.values()) if getattr(one, "__file__", None)}
+loaded = sorted({one.relative_to(here).parts[0] for one in files if one.is_relative_to(here)})
+print(json.dumps({"control": control, "network": refused, "truth_opened": truth_opened, "report": report, "loaded": loaded}))
 """
 
 

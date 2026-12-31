@@ -22,7 +22,9 @@ MOST_ERRORS = 3
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CAUSES, AGENT = ROOT / "evidence" / "causes.txt", ROOT / "agent"
+CAUSES = ROOT / "evidence" / "causes.txt"
+# All the code that playing and grading import, as whole folders, so that no file is forgotten.
+CODE = ("agent", "eval", "grader")
 
 
 def _print(data):
@@ -32,7 +34,8 @@ def _print(data):
 def _made_of(money, model, recordings, causes, runbooks):
     """All that a run follows from, but for the model itself and for chance."""
     code = sorted(
-        path for path in AGENT.rglob("*") if path.is_file() and "__pycache__" not in path.parts and not path.name.startswith("."))
+        path for folder in CODE for path in (ROOT / folder).rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts and not path.name.startswith("."))
     return {
         "ledger": money.id, "model": model.name, "set": madeof.of_set(recordings), "prompt": _print(loop.PROMPT), "tools": _print(tools.DEFINITIONS),
         "causes": fingerprint(CAUSES.read_bytes()),
@@ -41,7 +44,7 @@ def _made_of(money, model, recordings, causes, runbooks):
         "limits": {
             "requests": loop.MOST_REQUESTS, "output": loop.MOST_OUTPUT, "input": ledger.MOST_INPUT, "added": ledger.ADDED,
             "shown": tools.MOST_SHOWN, "errors": MOST_ERRORS},
-        "agent": _print([[str(path.relative_to(AGENT)), fingerprint(path.read_bytes())] for path in code]),
+        "code": _print([[path.relative_to(ROOT).as_posix(), fingerprint(path.read_bytes())] for path in code]),
     }
 
 
@@ -106,6 +109,7 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 _write(path, _half_done(model, case, number, money.spent - _begun(begun)[1]))
                 continue
             _write(begun, json.dumps({"spent": money.spent}))
+            money.begin()
             try:
                 text = loop.run(model, recording, causes, runbooks, money, case, number)
             except loop.BadReply as problem:
@@ -152,6 +156,20 @@ def replay(saved, cases, recordings, table, runbooks):
     return mark(saved, cases, recordings, table, runbooks)
 
 
-def report(results, cases, recordings, table, runs=RUNS):
-    """The model, and beside it the baselines that need none, on the same cases."""
-    return score.report(results, cases, runs) + "\n" + baselines.report(table, [(case, recordings[case.id]) for case in cases])
+def report(saved, cases, recordings, table, runbooks, money, runs=RUNS):
+    """What is published: the runs of the folder, replayed and graded, beside the baselines that need no model, and beside what the
+    ledger says was paid. A run that was thrown away and made again shows here.
+    """
+    if madeof.read(saved)["ledger"] != money.id:
+        raise Broken("these runs were paid from another ledger")
+    results = replay(saved, cases, recordings, table, runbooks)
+    cost = sum(result.cost for result in results)
+    lines = [
+        score.report(results, cases, runs), baselines.report(table, [(case, recordings[case.id]) for case in cases]),
+        f"Runs asked of the model: {money.asked}. Runs in this report: {len(results)}. Paid from the ledger: {money.spent} millionths of a "
+        f"USD. These runs cost: {cost}."]
+    if (money.asked, money.spent) != (len(results), cost):
+        lines.append(
+            "**These do not agree: runs that were paid for are not in this report, or the ledger paid for other runs as well. Do not read "
+            "the numbers above as all that happened.**")
+    return "\n".join(lines) + "\n"
