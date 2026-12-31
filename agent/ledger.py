@@ -23,7 +23,9 @@ from grader import Broken, strict
 PRICES = {"input": 100, "write": 125, "read": 10, "output": 500}
 LONG_PRICES = {"input": 500, "write": 625, "read": 50, "output": 2500}
 LONG_ABOVE = 100_000
-# No request with a longer prompt is sent. A token is at least one byte, and the service adds a little of its own.
+# No request with a longer prompt is sent. A token is at least one byte, and the service adds a little of its own. The bytes of a
+# thinking signature count too: earlier thinking is billed at its full length, and the documents say not to rely on how long a
+# signature is, so nothing shorter is known to be safe.
 MOST_INPUT, ADDED = 90_000, 2_000
 # A token is hardly ever longer. Whoever says that fewer were used than that has counted wrong.
 BYTES_A_TOKEN = 20

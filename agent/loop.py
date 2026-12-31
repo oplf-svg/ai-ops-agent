@@ -20,7 +20,11 @@ QUESTION = "What was the cause of this failure?"
 MOST_REQUESTS, MOST_OUTPUT, EFFORT = 10, 8_000, "medium"
 
 
-class WrongModel(Broken):
+class BadReply(Broken):
+    """A reply after which no run can be trusted, this one or one that follows."""
+
+
+class WrongModel(BadReply):
     """Somebody else replied than was asked."""
 
 
@@ -85,7 +89,7 @@ def run(model, recording, causes, runbooks, money, case, number):
         if replied != model.name:
             raise WrongModel(f"another model replied: {replied[:60]}")
         if stop not in ENDS:
-            raise Broken(f"it ended in a way that is not known: {stop[:40]}")
+            raise BadReply(f"it ended in a way that is not known: {stop[:40]}")
         said.append(replied)
         stopped = bool(money.closed)
         if stop != "tool_use" or stopped:
@@ -93,7 +97,7 @@ def run(model, recording, causes, runbooks, money, case, number):
             calls += [five.call(use["name"], use["input"]).record for use in uses if use["name"] not in TOOLS]
             break
         if not uses:
-            raise Broken("a reply that asks for tools and names none")
+            raise BadReply("a reply that asks for tools and names none")
         results = []
         for use in uses:
             outcome = five.call(use["name"], use["input"])

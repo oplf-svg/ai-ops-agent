@@ -231,8 +231,23 @@ class Chain(unittest.TestCase):
         results = self.played(lambda case, number: Ends())
         self.assertEqual([result.outcome for result in results], ["gave_up", "broken", "right", "right"])
         self.assertEqual(Ends.asked, 4)
+        # What the half run set aside is paid, and the report says so.
+        self.assertGreater(results[1].cost, 0)
         with self.money("runs.money") as money:
             self.assertGreater(money.spent, paid)
+
+    def test_15_another_model_is_not_forgotten_at_the_next_start(self):
+        class Once(standins.DontKnow):
+            asked = 0
+
+            def create(self, request):
+                Once.asked += 1
+                return super().create(request) | ({"model": "other"} if Once.asked == 1 else {})
+
+        for _ in range(2):
+            with self.assertRaisesRegex(Broken, "another model"):
+                self.played(lambda case, number: Once())
+        self.assertEqual(Once.asked, 1)
 
     def test_39_runs_are_resumed_only_with_the_money_that_paid_them(self):
         self.played(lambda case, number: standins.DontKnow())

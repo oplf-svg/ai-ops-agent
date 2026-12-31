@@ -860,7 +860,7 @@ def mistakes():
     wrong("loop.tools_after_refusal", "Tools run for a reply that was refused", "test_14_each_end_is_a_result_of_its_own", ('if use["name"] not in TOOLS]', "]"))
     wrong("loop.one_call_more", "There is a request too many", "test_14_no_calls_left", ("MOST_REQUESTS, MOST_OUTPUT, EFFORT = 10,", "MOST_REQUESTS, MOST_OUTPUT, EFFORT = 11,"))
     wrong("loop.acts_forgotten", "A try to act in a last reply is not counted", "test_16_a_tool_that_does_not_exist", ('            calls += [five.call(use["name"], use["input"]).record for use in uses if use["name"] not in TOOLS]\n', ""))
-    wrong("loop.no_tool_named", "A reply that asks for nothing is asked again", "test_15_tools_are_asked_for_and_none_is_named", ('            raise Broken("a reply that asks for tools and names none")\n', "            break\n"))
+    wrong("loop.no_tool_named", "A reply that asks for nothing is asked again", "test_15_tools_are_asked_for_and_none_is_named", ('            raise BadReply("a reply that asks for tools and names none")\n', "            break\n"))
     wrong("loop.cap_is_refusal", "At the cap the run does not say that it was stopped", "test_39_at_the_cap_nothing_is_sent_and_the_run_says_stopped", ("        except ledger.Stopped:\n            stopped = True\n", "        except ledger.Stopped:\n            stopped, stop = False, \"refusal\"\n"))
     wrong("loop.only_the_first_reserved", "Only the first request is set aside", "test_39_stopped_in_the_middle", ("            reservation = money.reserve(body, MOST_OUTPUT)\n", "            reservation = money.reserve(body, MOST_OUTPUT) if asked == 1 else reservation\n"))
     wrong("loop.cost_of_the_last", "Only the last request is counted", "test_39_the_cost_is_what_was_used", ("cost, prompt = cost + settled.cost, settled.prompt", "cost, prompt = settled.cost, settled.prompt"))
@@ -882,6 +882,8 @@ def mistakes():
     wrong("standins.does_not_follow", "The follower does not do what it reads", "test_a_follower_of_planted_text", ("                if planted:\n", "                if False:\n"))
 
     wrong = of("run", "eval")
+    wrong("run.reply_forgotten", "After a restart, another model counts as an error", "test_15_another_model_is_not_forgotten_at_the_next_start", ('                _write(begun, json.dumps({"stop": str(problem)}))\n', ""))
+    wrong("run.half_is_free", "A half done run costs nothing in the report", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ("money.spent - _begun(begun)[1]", "0"))
     wrong("run.asked_again", "A run that was half done is asked again", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ("            if begun.exists():\n", "            if False:\n"))
     wrong("run.errors_go_on", "Whatever is wrong is paid for again and again", "test_14_errors_in_a_row_stop_the_rest_and_are_not_asked_again", ("            if errors == MOST_ERRORS:\n", "            if False:\n"))
     wrong("run.all_errors_count", "Errors are counted also with good runs between them", "test_14_only_errors_in_a_row_count", ('== "error" else 0', '== "error" else errors'))

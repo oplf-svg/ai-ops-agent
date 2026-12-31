@@ -28,10 +28,19 @@ def _write(path, text):
     os.replace(temporary, path)
 
 
-def _half_done(model, case, number):
+def _begun(path):
+    """What was noted when a run was begun and not saved: what had been paid before it, or why nothing may go on."""
+    try:
+        note = strict.loads(path.read_text(encoding="utf-8"), 1_000)
+        return (note["stop"], None) if "stop" in note else (None, int(note["spent"]))
+    except (ValueError, KeyError, TypeError):
+        raise Broken(f"{path.name} cannot be read") from None
+
+
+def _half_done(model, case, number, cost):
     return json.dumps({
         "case": case, "run": number, "model_asked": model.name, "models_said": [], "stop_reason": "error", "stopped": False, "calls": [],
-        "sent": [], "text": "", "cost": 0})
+        "sent": [], "text": "", "cost": cost})
 
 
 def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
@@ -50,6 +59,10 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
         raise Broken("these runs do not say from which ledger they were paid, so another ledger could pay them twice")
     else:
         _write(paid_by, money.id)
+    for path in saved.glob("*.begun"):
+        stop, _ = _begun(path)
+        if stop:
+            raise Broken(stop)
     errors = 0
     for case, recording in recordings.items():
         for number in range(1, runs + 1):
@@ -58,10 +71,15 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 continue
             model = model_for(case, number)
             if begun.exists():
-                _write(path, _half_done(model, case, number))
+                # Too much if another set was paid from the same ledger in between, which is the careful side.
+                _write(path, _half_done(model, case, number, money.spent - _begun(begun)[1]))
                 continue
-            _write(begun, "")
-            text = loop.run(model, recording, causes, runbooks, money, case, number)
+            _write(begun, json.dumps({"spent": money.spent}))
+            try:
+                text = loop.run(model, recording, causes, runbooks, money, case, number)
+            except loop.BadReply as problem:
+                _write(begun, json.dumps({"stop": str(problem)}))
+                raise
             _write(path, text)
             errors = errors + 1 if json.loads(text)["stop_reason"] == "error" else 0
             if errors == MOST_ERRORS:
