@@ -5,11 +5,12 @@ Covered: `practise` and `full` in eval/run.py. Not covered: `play` in the same f
 asks whatever is given to it, up to the cap of the ledger; and a scored set with larger recordings than the smoke test had, whose
 runs cost more than it showed. The aim is to stop an honest mistake, not somebody who edits the files.
 
-Every run that the ledger counts has to be in a folder that is named, with its cost. A run of the practice or of a scored set that
-was begun and never saved is saved before the gate decides, by the next `practise` or `full`, and so are those in `superseded`, also if the code has changed; one that the
-ledger never counted is played again. A smoke test is continued with `play`. After a change of code the old folder is named in `superseded`, and is no scored set any
-more. After a reply that stopped a set, or if another set was paid from the ledger before an interrupted run was
-saved, both stay stopped: then a new ledger, and a new smoke test and practice.
+Every run that the ledger counts has to be in a folder that is named, with its cost. A run that was begun and never saved is saved
+before the gate decides, also if the code has changed: one of the practice by the next `practise`, one of a scored set by the next
+`full`, and those in `superseded` by both. One that the ledger never counted is played again. A smoke test is continued with `play`.
+After a change of code the old folder is named in `superseded`, and is no scored set any more. After a reply that stopped a set, or
+if another set was paid from the ledger before an interrupted run was saved, both stay stopped: then a new ledger, and a new smoke
+test and practice.
 """
 
 from grader import Broken, madeof, strict
