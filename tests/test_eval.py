@@ -333,8 +333,11 @@ class Chain(unittest.TestCase):
         self.assertEqual(len(run.mark(folder, self.cases, self.recordings, TABLE, ())), 4)
 
     def test_39_a_set_is_not_played_with_money_that_is_only_in_memory(self):
-        with self.assertRaisesRegex(Broken, "in a file"):
+        with self.assertRaises(Exception) as ended:
             run.play(lambda case, number: standins.DontKnow(), self.recordings, CAUSES, (), Ledger(10**9), self.folder / "runs", 1)
+        # Said as what it is, not found out by something that falls over later.
+        self.assertIsInstance(ended.exception, Broken)
+        self.assertIn("in a file", str(ended.exception))
 
     def test_a_recording_that_cannot_be_shown_is_found_before_anything_is_paid(self):
         bad = world.recording(world.entry("F-badaaa", 1, "front", feed="bad-shop", status=200))

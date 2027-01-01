@@ -10,7 +10,7 @@ from grader.recording import fingerprint
 
 NAME = "made-of.json"
 # A text each, but for the limits.
-KEYS = ("ledger", "model", "set", "prompt", "tools", "causes", "told", "effort", "limits", "code")
+KEYS = ("ledger", "model", "set", "view", "prompt", "tools", "causes", "told", "effort", "limits", "code")
 
 
 def of_set(recordings):

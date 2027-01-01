@@ -2,6 +2,8 @@
 
     python3 -m eval.size FOLDER      (a folder with one folder for each recording)
 
+The first 40 of them are also measured as the twins and the controls will be, with the open view.
+
 Measured here are bytes, and how often a stand-in asks. Bytes make a bound: a token is at least one byte, and this is what the money
 stop sets aside. How many tokens the bytes really are, how often a model asks and how much it writes, nothing here can say.
 """
@@ -13,7 +15,10 @@ import pathlib
 import statistics
 import sys
 
-from agent import ledger, loop, standins, tools
+from agent import ledger, loop, standins, tools, view
+from eval.planted import TEXTS
+from eval.twins import published
+from grader.grade import Case
 from grader.causes import read_table
 from grader.recording import fingerprint, load
 
@@ -84,7 +89,7 @@ class _Much:
         return standins._asks(request, *calls) if calls else standins._answers(request)
 
 
-def _run(model, recording, causes, runbooks, case):
+def _run(model, recording, causes, runbooks, case, show=view.entry):
     requests, asked = [], set()
 
     class Counted:
@@ -97,16 +102,21 @@ def _run(model, recording, causes, runbooks, case):
             return reply
 
     # A ledger of its own for each run, with a cap that no stand-in reaches.
-    text = loop.run(Counted(), recording, causes, runbooks, ledger.Ledger(1_000_000_000), case, 1)
+    text = loop.run(Counted(), recording, causes, runbooks, ledger.Ledger(1_000_000_000), case, 1, show)
     run = json.loads(text)
     return Measured(tuple(requests), run["stop_reason"], tuple(sorted(asked)), sum(call["error"] for call in run["calls"]))
 
 
 def measure(recordings, causes, runbooks):
-    return {
+    found = {
         "least": [_run(_Least(), recording, causes, runbooks, case) for case, recording in recordings.items()],
         "much": [_run(_Much(recording), recording, causes, runbooks, case) for case, recording in recordings.items()],
     }
+    some = dict(list(recordings.items())[:len(TEXTS)])
+    # No truth is needed to measure: these cases are made up to stand for the recordings.
+    for name, opened in zip(("much, twins", "much, controls"), published(some, [Case(case, "failure", "none") for case in some])):
+        found[name] = [_run(_Much(recording), recording, causes, runbooks, case, opened.shows[case]) for case, recording in opened.items()]
+    return found
 
 
 def _spread(values):

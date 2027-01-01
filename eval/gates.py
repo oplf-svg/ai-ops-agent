@@ -8,9 +8,10 @@ runs cost more than it showed. The aim is to stop an honest mistake, not somebod
 Every run that the ledger counts has to be in a folder that is named, with its cost. A run that was begun and never saved is saved
 before the gate decides, also if the code has changed: one of the practice by the next `practise`, one of a scored set by the next
 `full`, and those in `superseded` by both. One that the ledger never counted is played again. A smoke test is continued with `play`.
-After a change of code the old folder is named in `superseded`, and is no scored set any more. After a reply that stopped a set, or
-if another set was paid from the ledger before an interrupted run was saved, both stay stopped: then a new ledger, and a new smoke
-test and practice.
+Before `play` pays for anything, the run that was begun last from the same ledger is saved or forgotten, in whatever folder it is.
+After a change of code the old folder is named in `superseded`, and is no scored set any more. After a reply that stopped a set, its
+folder stays stopped, and what that run cost stands in no run: then a new ledger, and a new smoke test and practice. The same if the
+folder of an interrupted run was moved or removed before that run was saved.
 """
 
 from grader import Broken, madeof, strict
