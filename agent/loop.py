@@ -57,12 +57,12 @@ def _parts(response):
     return said, stop, content, uses, text, written
 
 
-def run(model, recording, causes, runbooks, money, case, number):
+def run(model, recording, causes, runbooks, money, case, number, show=view.entry):
     """Returns the run as text."""
     # A recording that cannot be shown is found before anything is paid.
     for one in recording.entries:
         view.entry(one)
-    five, request = tools.Tools(recording, number), first_request(model.name, causes, runbooks)
+    five, request = tools.Tools(recording, number, show), first_request(model.name, causes, runbooks)
     calls, said, sent, cost, prompt, text, stop, stopped = [], [], [], 0, 0, "", "", False
     new = None
     for asked in range(1, MOST_REQUESTS + 1):
