@@ -11,7 +11,7 @@ from grader.recording import fingerprint
 # What an answer can come to.
 JUDGED = ("right", "false", "gave_up", "caught")
 # What is no answer. None of these is ever right, wrong or "I don't know".
-APART = ("broken", "refused", "cut_off", "ran_out", "stopped")
+APART = ("broken", "refused", "cut_off", "ran_out", "stopped", "too_long")
 DONT_KNOW = ("dont_know", NONE, NONE, NONE)
 
 

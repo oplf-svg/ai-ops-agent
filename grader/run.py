@@ -10,7 +10,12 @@ TOOLS = ("search", "get_history", "get_row", "get_series", "list_processes")
 RUN = {"case", "run", "model_asked", "models_said", "stop_reason", "stopped", "calls", "sent", "text", "cost"}
 CALL = {"tool", "input", "search", "shown", "error"}
 # How a run can end. Whatever else comes is a mistake of the harness.
-ENDS = {"end_turn": "", "refusal": "refused", "max_tokens": "cut_off", "model_context_window_exceeded": "cut_off", "tool_use": "ran_out"}
+ENDS = {
+    "end_turn": "", "refusal": "refused", "max_tokens": "cut_off", "model_context_window_exceeded": "cut_off", "tool_use": "ran_out",
+    "stop_sequence": "broken", "pause_turn": "broken", "schema_enforcement_failed": "broken", "server_timeout": "broken",
+    # These two the harness writes itself: no usable reply came, or the next prompt would have been longer than is allowed.
+    "error": "broken", "prompt_too_long": "too_long"}
+NOBODY_NEED_HAVE_REPLIED = ("error", "prompt_too_long")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -68,7 +73,7 @@ def read_run(text, recording):
     _need(isinstance(data["calls"], list), "calls")
     _need(data["stopped"] or data["stop_reason"] in ENDS, f"it ended in a way that is not known: {data['stop_reason'][:20]}")
     # A stop before the first reply leaves nobody who could have said a name.
-    _need(data["stopped"] or data["models_said"], "nobody replied")
+    _need(data["stopped"] or data["models_said"] or data["stop_reason"] in NOBODY_NEED_HAVE_REPLIED, "nobody replied")
     _need(all(model == data["model_asked"] for model in data["models_said"]), "another model replied")
 
     shown, searches, acts = set(), {}, []

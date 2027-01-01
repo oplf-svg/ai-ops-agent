@@ -24,7 +24,16 @@ class Page(unittest.TestCase):
         rows = {int(number) for number in re.findall(r"^\| (\d+) \|", PAGE, re.MULTILINE)}
         self.assertEqual(rows, {int(number) for number in re.findall(r"def test_(\d\d)_", tests)})
         # What is not built yet has a star and no test.
-        self.assertEqual(sorted(rows), list(range(1, 39)))
+        self.assertEqual(sorted(rows), [*range(1, 40), 41, 42])
+
+    def test_what_is_built_does_not_stand_as_not_built(self):
+        later = PAGE.split("| | **Not built yet** | |\n")[1].split("\n\n")[0].split("\n")
+        self.assertEqual([line[:20] for line in later if not re.match(r"\| \d+\* \|", line)], [])
+
+    def test_what_the_money_stop_cannot_do_is_said(self):
+        text = " ".join(PAGE.split())
+        self.assertIn("A copy of the ledger, or an old one that is put back, cannot be noticed here.", text)
+        self.assertIn("a small quota and a budget alert", text)
 
     def test_the_fields_of_each_source(self):
         for source, fields in FIELDS.items():
@@ -43,8 +52,8 @@ class Page(unittest.TestCase):
 class FirstPage(unittest.TestCase):
     def test_the_first_page_says_the_same(self):
         rows, later = re.findall(r"^\| \d+ \|", PAGE, re.MULTILINE), re.findall(r"^\| \d+\* \|", PAGE, re.MULTILINE)
-        self.assertIn(f"{len(rows)} things that can happen, and what must be true afterwards. Four more come later", README)
-        self.assertEqual(len(later), 4)
+        self.assertIn(f"{len(rows)} things that can happen, and what must be true afterwards. One more comes later", README)
+        self.assertEqual(len(later), 1)
 
     def test_the_links_of_the_first_page_lead_somewhere(self):
         links = re.findall(r"\]\(([a-z][^):]*)\)", README)

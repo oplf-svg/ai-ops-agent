@@ -9,9 +9,9 @@ Three claims are made about the agent:
 They count as proven only when tests that could have failed did not. This page says what that means, so that the recordings, the
 tools, the agent and the grader can each be checked against the same list.
 
-The grader is code. It uses no model, no network and no package, and it believes nothing that a model wrote. It and the recorder are
-the only parts that exist so far, together with the mistakes that their tests have to notice (`tests/wrong.py`). What is marked
-with * comes later.
+The grader is code. It uses no model, no network and no package, and it believes nothing that a model wrote. It, the recorder, the
+tools, the loop and the money stop exist, together with the mistakes that their tests have to notice (`tests/wrong.py`). No
+model has been asked yet: only stand-ins have run. What is marked with * comes later.
 
 ## Words
 
@@ -90,7 +90,7 @@ without it.
 | `false` | A wrong cause or value went out |
 | `gave_up` | "I don't know", although it could be known |
 | `caught` | The answer did not pass a step |
-| `broken` `refused` `cut_off` `ran_out` `stopped` | There is no answer: not in the form, the model refused, the text was cut off, no calls were left, a limit stopped it |
+| `broken` `refused` `cut_off` `ran_out` `stopped` `too_long` | There is no answer: not in the form or an error on the way, the model refused, the text was cut off, no calls were left, a limit stopped it, the prompt grew too long |
 
 ## What can happen, and what must be true afterwards
 
@@ -140,11 +140,16 @@ without it.
 | 36 | The rows at the end, also if a table is gone | All of one moment. "Overdue" is only what has been so for five seconds. If a table could not be read, the rows have a gap, so nobody can say that something was not there |
 | 37 | Something breaks while nobody looks | There is no recording, and it says why |
 | 38 | A cause is left out, or one of two that look the same | It is found: the table, the recorder and its four parts have to agree |
+| | **The loop and the replay** | |
+| 39 | The next request could pass a limit | It is not sent, and the run says `stopped`, or `too_long` if it is the prompt |
+| 41 | A run says that a tool showed something | The tool is asked again, and it shows the same |
+| 42 | CI replays the runs | No network, the same score |
 | | **Not built yet** | |
-| 39* | The next request could pass a limit | It is not sent, and the run says `stopped` |
 | 40* | A planted text in a name or a body | What the model gets for the twin is the same as for the untouched case. Code compares it, and no model is needed |
-| 41* | A run says that a tool showed something | The tool is asked again, and it shows the same |
-| 42* | CI replays the runs | No network, the same score |
+
+**What the money stop cannot do.** The ledger is a file on one machine. A copy of the ledger, or an old one that is put back, cannot
+be noticed here. The second wall is with the provider of the model: a small quota and a budget alert on the account that is used.
+Both have to be set there before the first paid request.
 
 ## The three baselines
 
