@@ -11,6 +11,7 @@ import os
 import pathlib
 
 from agent import ledger, loop, tools, view
+from eval import gates
 from grader import Broken, baselines, madeof, score, strict
 from grader.grade import grade
 from grader.recording import fingerprint
@@ -76,7 +77,7 @@ def _begun(path):
 def _half_done(model, case, number, cost):
     return json.dumps({
         "case": case, "run": number, "model_asked": model.name, "models_said": [], "stop_reason": "error", "stopped": False, "calls": [],
-        "sent": [], "text": "", "cost": cost, "tokens": {"prompt": 0, "read": 0}})
+        "sent": [], "text": "", "cost": cost, "tokens": {"prompt": 0, "read": 0, "first": 0}})
 
 
 def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
@@ -119,6 +120,14 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
             errors = errors + 1 if json.loads(text)["stop_reason"] == "error" else 0
             if errors == MOST_ERRORS:
                 raise Broken(f"{MOST_ERRORS} errors in a row")
+
+
+def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice, runs=RUNS):
+    """The run that is scored. It starts only if the saved runs of the smoke test and of the practice show what eval/gates.py asks."""
+    left = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
+    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
+    gates.check(now, money, smoke, practice, left)
+    play(model_for, recordings, causes, runbooks, money, saved, runs)
 
 
 def _saved(saved, recordings):

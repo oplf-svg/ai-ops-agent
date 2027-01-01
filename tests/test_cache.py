@@ -77,7 +77,7 @@ class Cache(unittest.TestCase):
         record, _ = played(cached)
         sizes = [one["cache_creation_input_tokens"] + one["cache_read_input_tokens"] + one["input_tokens"] for one in cached.reports]
         self.assertEqual([one["cache_read_input_tokens"] for one in cached.reports], [0, *sizes[:-1]])
-        self.assertEqual(record["tokens"], {"prompt": sum(sizes), "read": sum(sizes[:-1])})
+        self.assertEqual(record["tokens"], {"prompt": sum(sizes), "read": sum(sizes[:-1]), "first": sizes[0]})
         # The same stand-in again: the prompt and the tools of the run before are there already.
         played(cached)
         self.assertGreater(cached.reports[len(sizes)]["cache_read_input_tokens"], 512)
@@ -114,14 +114,15 @@ class Cache(unittest.TestCase):
         class Lies(Walks):
             def create(self, request):
                 reply = standins.DontKnow().create(request)
-                return reply | {"usage": {"input_tokens": 1, "cache_read_input_tokens": 1, "output_tokens": 100}}
+                return reply | {"usage": {"input_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 1, "output_tokens": 100}}
 
         record, _ = played(Lies())
-        self.assertEqual(record["tokens"], {"prompt": 0, "read": 0})
+        self.assertEqual(record["tokens"], {"prompt": 0, "read": 0, "first": 0})
 
 
 class Report(unittest.TestCase):
     def graded(self, **tokens):
+        tokens["first"] = 0
         case = Case("c1", "failure", "ended-after")
         return grade(case, read_run(world.run_text(world.named(), tokens=tokens), world.recording()), world.recording(), world.table(), world.RUNBOOKS), case
 

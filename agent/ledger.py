@@ -124,9 +124,25 @@ def _whole(billionths):
     return 1000 * millionths(billionths)
 
 
+def _cache_said_whole(usage):
+    """Whether both counts of the cache are there or neither, and the parts of what was written, if they are given, are all of it. A
+    report of one half would make the other half free.
+    """
+    written, read = usage.get("cache_creation_input_tokens"), usage.get("cache_read_input_tokens")
+    if (written is None) != (read is None):
+        return False
+    parts = usage.get("cache_creation")
+    if parts is None:
+        return True
+    if not isinstance(parts, dict) or not all(type(count) is int and count >= 0 for count in parts.values()):
+        return False
+    # Nothing is kept for an hour, which has a higher price, so nothing can have been written for one.
+    return written == sum(parts.values()) and not parts.get("ephemeral_1h_input_tokens")
+
+
 def _counted(usage):
     """The four counts, or None if this is no report of them."""
-    if not isinstance(usage, dict):
+    if not isinstance(usage, dict) or not _cache_said_whole(usage):
         return None
     counts = {}
     for kind, name in COUNTS:

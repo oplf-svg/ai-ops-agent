@@ -64,6 +64,30 @@ class Money(unittest.TestCase):
                 money, reservation = self.reserved()
                 self.assertEqual((money.settle(reservation, wrong).cost, money.spent), (SET_ASIDE, SET_ASIDE))
 
+    def test_39_half_a_report_of_the_cache_leaves_all_paid(self):
+        said = {"input_tokens": 2_000, "output_tokens": 100}
+        read, written = {"cache_read_input_tokens": 10_000}, {"cache_creation_input_tokens": 500}
+        parts = {"ephemeral_5m_input_tokens": 500, "ephemeral_1h_input_tokens": 0}
+        for name, cache in (
+                ("read alone", read), ("written alone", written), ("written is None", read | {"cache_creation_input_tokens": None}),
+                ("read is None", written | {"cache_read_input_tokens": None}), ("only the parts", read | {"cache_creation": parts}),
+                ("only the parts, and no read", {"cache_creation": parts}),
+                ("the parts are more", read | written | {"cache_creation": {"ephemeral_5m_input_tokens": 501}}),
+                ("the parts are less", read | written | {"cache_creation": {"ephemeral_5m_input_tokens": 499}}),
+                ("the parts are no numbers", read | written | {"cache_creation": {"ephemeral_5m_input_tokens": "500"}}),
+                ("the parts are no object", read | written | {"cache_creation": 500}),
+                ("written for an hour", read | written | {"cache_creation": {"ephemeral_1h_input_tokens": 500}})):
+            with self.subTest(name=name):
+                money = Ledger(1_000_000)
+                reservation = money.reserve("x" * 20_000, 1_000)
+                settled = money.settle(reservation, said | cache)
+                self.assertEqual((money.spent, settled.counted, settled.read), (reservation.amount // 1000, 0, 0))
+        # Whole, with parts that add up, it is believed.
+        money = Ledger(1_000_000)
+        reservation = money.reserve("x" * 20_000, 1_000)
+        settled = money.settle(reservation, said | read | written | {"cache_creation": parts})
+        self.assertEqual((settled.counted, settled.read), (12_500, 10_000))
+
     def test_39_too_little_to_be_true_is_not_believed(self):
         # 8,000 bytes went in, and 2,000 came out.
         for low, cost in ((usage(input=399), SET_ASIDE), (usage(output=99), SET_ASIDE), (usage(input=400), 90)):

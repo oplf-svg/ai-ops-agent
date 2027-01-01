@@ -995,9 +995,51 @@ def mistakes():
     wrong = of("standins", "agent")
     wrong("cache.short_cached", "The stand-in caches what is too short to be cached", "test_39_a_short_prompt_is_not_cached", ("LOOKS_BACK, LEAST = 20, 512", "LOOKS_BACK, LEAST = 20, 0"))
     wrong = of("run", "grader")
-    wrong("cache.more_read_than_sent", "A run says that more was read than was sent", "test_15_names_and_types", ('\n        and tokens["read"] <= tokens["prompt"], "tokens")', ', "tokens")'))
+    wrong("cache.more_read_than_sent", "A run says that more was read than was sent", "test_15_names_and_types", ('max(tokens["read"], tokens["first"]) <= tokens["prompt"]', 'tokens["first"] <= tokens["prompt"]'))
+    wrong("gate_full.first_above_all", "A first request counts more than all of them", "test_15_names_and_types", ('max(tokens["read"], tokens["first"]) <= tokens["prompt"]', 'tokens["read"] <= tokens["prompt"]'))
     wrong = of("score", "grader")
     wrong("cache.share_unsaid", "Nobody sees how much was read from the cache", "test_28_the_report_says_how_much_was_read_from_the_cache", ("        _from_the_cache(results), \"\",\n", ""))
+    wrong = of("gates", "eval")
+    ALL = "test_39_with_all_shown_the_full_run_is_played"
+    GONE = "test_39_without_a_record_it_does_not_start"
+    LITTLE = "test_39_too_little_read_from_the_cache"
+    SMOKE = "test_39_the_dearest_smoke_run_times_all_runs"
+    END = "test_39_what_would_be_paid_at_the_end"
+    OTHER = "test_39_a_record_of_another_model_prompt_or_code"
+    wrong("gate_full.missing_taken", "A record that is not there is taken for one that shows enough", GONE, ('        _no(f"there is no record of the {name} that can be read")', '        return [(0, 1, 1, 100, 100)]'))
+    wrong("gate_full.empty_taken", "A record without a run shows enough", "test_39_a_record_without_a_run_or_that_cannot_be_read", ('    if not runs:\n        _no(', '    if not runs:\n        return [(0, 1, 1, 100, 100)]\n        _no('))
+    wrong("gate_full.other_model_in_a_run", "A run of another model counts for this one", "test_39_a_record_without_a_run_or_that_cannot_be_read", ("or asked != model or", "or"))
+    wrong("gate_full.any_version", "A record of another prompt or other code counts", OTHER, ("    if differ:\n", "    if False:\n"))
+    wrong("gate_full.code_not_looked_at", "A record of other code counts", OTHER, ('"limits", "code")', '"limits")'))
+    wrong("gate_full.any_ledger", "What was paid from another ledger is not in what was paid", "test_39_a_record_paid_from_another_ledger", ('    if made["ledger"] != money.id:\n', "    if False:\n"))
+    wrong("gate_full.share_off", "How much was read from the cache is not looked at", LITTLE, ("            if 100 * read < LEAST_READ * prompt:\n", "            if False:\n"))
+    wrong("gate_full.share_turned", "A run that read much is refused, and one that read little goes on", ALL, ("100 * read < LEAST_READ * prompt", "100 * read > LEAST_READ * prompt"))
+    wrong("gate_full.half_is_not_enough", "Just half is not enough", LITTLE, ("100 * read < LEAST_READ * prompt", "100 * read <= LEAST_READ * prompt"))
+    wrong("gate_full.every_run_tells", "A run in which the prompt alone is half of all counts as shown", "test_39_a_run_that_cannot_tell_does_not_count", ("        if 100 * replies * first < CAN_TELL_BELOW * prompt:\n", "        if True:\n"))
+    wrong("gate_full.telling_turned", "Only runs that cannot tell are looked at", ALL, ("100 * replies * first < CAN_TELL_BELOW * prompt", "100 * replies * first > CAN_TELL_BELOW * prompt"))
+    wrong("gate_full.none_tells", "Nothing was shown, and it goes on", "test_39_a_run_that_cannot_tell_does_not_count", ("    if not told:\n", "    if False:\n"))
+    wrong("gate_full.first_uncounted", "A run without a count for its first request is judged", "test_39_a_first_request_without_a_count", ("        if not first:\n", "        if False:\n"))
+    wrong("gate_full.smoke_share_off", "The cache of the smoke test is not looked at", "test_39_a_smoke_test_without_a_cache", ('    _read_enough(first, "smoke test")\n', ""))
+    wrong("gate_full.practice_share_off", "The cache of the practice is not looked at", LITTLE, ('    _read_enough(second, "practice")\n', ""))
+    wrong("gate_full.smoke_cost_off", "The price by the smoke test is not looked at", SMOKE, ("    if by_smoke > MOST_BY_SMOKE:\n", "    if False:\n"))
+    wrong("gate_full.smoke_cost_turned", "A dear run goes on and a cheap one is refused", ALL, ("by_smoke > MOST_BY_SMOKE", "by_smoke < MOST_BY_SMOKE"))
+    wrong("gate_full.cheapest_smoke", "The cheapest run of the smoke test is taken", "test_39_the_dearest_of_several_runs_counts", ("by_smoke = max(", "by_smoke = min("))
+    wrong("gate_full.projection_off", "What would be paid at the end is not looked at", END, ("    if projected > MOST_PROJECTED:\n", "    if False:\n"))
+    wrong("gate_full.projection_turned", "Much goes on and little is refused", ALL, ("projected > MOST_PROJECTED", "projected < MOST_PROJECTED"))
+    wrong("gate_full.paid_forgotten", "What was paid is not in what would be paid", END, ("projected = money.spent + max(", "projected = max("))
+    wrong("gate_full.cheapest_practice", "The cheapest run of the practice is taken", "test_39_the_dearest_of_several_runs_counts", ("money.spent + max(", "money.spent + min("))
+    wrong("gate_full.went_on", "The process ends with 0", "test_39_the_process_ends_and_says_why_in_one_sentence", ('raise Refused(f"The full run does not start: {why}.")', "raise Refused(0)"))
+    wrong = of("run", "eval")
+    wrong("gate_full.not_called", "The full run does not ask", GONE, ("    gates.check(now, money, smoke, practice, left)\n", ""))
+    wrong("gate_full.all_left", "Runs that are made already are counted again", "test_39_only_the_runs_that_are_left_are_projected", ('sum(not (saved / f"{case}-{number}.json").exists() for', "sum(1 for"))
+    wrong = of("loop", "agent")
+    wrong("gate_full.first_of_the_last", "The count of the last request is taken for that of the first", "test_39_the_first_request_of_a_run_is_counted", ('        if asked == 1:\n            tokens["first"]', '        if asked:\n            tokens["first"]'))
+    wrong = of("ledger", "agent")
+    wrong("usage.one_half", "One count of the cache without the other is believed, and the other half is free", "test_39_half_a_report_of_the_cache_leaves_all_paid", ("    if (written is None) != (read is None):\n", "    if False:\n"))
+    wrong("usage.parts_alone", "Parts without their total are believed", "test_39_half_a_report_of_the_cache_leaves_all_paid", ("    if parts is None:\n        return True\n", "    if parts is None or written is None:\n        return True\n"))
+    wrong("usage.parts_any_sum", "Parts that do not add up are believed", "test_39_half_a_report_of_the_cache_leaves_all_paid", ("return written == sum(parts.values()) and", "return written is not None and"))
+    wrong("usage.parts_any_form", "Parts that are no counts are believed", "test_39_half_a_report_of_the_cache_leaves_all_paid", ("for count in parts.values()):\n        return False\n", "for count in parts.values()):\n        return True\n"))
+    wrong("usage.hour_taken", "What was written for an hour is paid as for five minutes", "test_39_half_a_report_of_the_cache_leaves_all_paid", (' and not parts.get("ephemeral_1h_input_tokens")', ""))
     return found
 
 

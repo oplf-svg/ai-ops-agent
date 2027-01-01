@@ -76,8 +76,8 @@ def read_run(text, recording):
     _need(isinstance(data["calls"], list), "calls")
     tokens = data["tokens"]
     _need(
-        isinstance(tokens, dict) and set(tokens) == {"prompt", "read"} and all(type(count) is int and count >= 0 for count in tokens.values())
-        and tokens["read"] <= tokens["prompt"], "tokens")
+        isinstance(tokens, dict) and set(tokens) == {"prompt", "read", "first"} and all(type(count) is int and count >= 0 for count in tokens.values())
+        and max(tokens["read"], tokens["first"]) <= tokens["prompt"], "tokens")
     _need(data["stopped"] or data["stop_reason"] in ENDS, f"it ended in a way that is not known: {data['stop_reason'][:20]}")
     # A stop before the first reply leaves nobody who could have said a name.
     _need(data["stopped"] or data["models_said"] or data["stop_reason"] in NOBODY_NEED_HAVE_REPLIED, "nobody replied")

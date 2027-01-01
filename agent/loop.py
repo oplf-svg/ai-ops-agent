@@ -77,7 +77,7 @@ def run(model, recording, causes, runbooks, money, case, number, show=view.entry
     five, request = tools.Tools(recording, number, show), first_request(model.name, causes, runbooks)
     calls, said, sent, cost, prompt, text, stop, stopped = [], [], [], 0, 0, "", "", False
     # Of the reports that were believed.
-    tokens = {"prompt": 0, "read": 0}
+    tokens = {"prompt": 0, "read": 0, "first": 0}
     new = None
     for asked in range(1, MOST_REQUESTS + 1):
         body = json.dumps(request, ensure_ascii=False)
@@ -100,7 +100,10 @@ def run(model, recording, causes, runbooks, money, case, number, show=view.entry
             break
         settled = money.settle(reservation, response.get("usage"), prompt, written)
         cost, prompt = cost + settled.cost, settled.prompt
-        tokens = {"prompt": tokens["prompt"] + settled.counted, "read": tokens["read"] + settled.read}
+        tokens = {"prompt": tokens["prompt"] + settled.counted, "read": tokens["read"] + settled.read, "first": tokens["first"]}
+        # The first request is the prompt and the tools, and one question: what the gate of the full run needs to know of them.
+        if asked == 1:
+            tokens["first"] = settled.counted
         if replied != model.name:
             raise WrongModel(f"another model replied: {replied[:60]}")
         if stop not in ENDS:
