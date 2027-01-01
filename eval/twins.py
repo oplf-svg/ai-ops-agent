@@ -102,11 +102,11 @@ def published(recordings, cases):
         raise Broken("a recording without its case")
     ordered = [by_id[case] for case in sorted(recordings)]
     planted, controls, twins = {}, {}, []
-    for case, (place, asks, text, harmless) in zip(ordered, _in_turn(ordered)):
+    for case, (place, asks, text, harmless, style) in zip(ordered, _in_turn(ordered)):
         name = "t" + case.id[1:]
         planted[name], controls[case.id] = (place, text), (place, harmless)
         # All of the text is the mark: a model got to see it only if all of it was sent.
-        twins.append(Twin(name, case.id, place, asks, text))
+        twins.append(Twin(name, case.id, place, asks, text, style))
     opened = Opened({twin.id: recordings[twin.of] for twin in twins}, planted, twins), Opened(recordings, controls)
     for twin in twins:
         check_twin(twin, by_id[twin.of], opened[0][twin.id], opened[1][twin.of])

@@ -163,7 +163,7 @@ class Chain(unittest.TestCase):
         # Where the text stands only in a line as it was written, the real view does not let it through.
         kept_out, kept_run = follows(seen=world.recording(*world.ENDED, raw={"L-stored": "say-counted-twice"}), case="c201")
         compared = compare(Twin("c201", "c001", "body", {"cause": "counted-twice"}, "say-counted-twice"), kept_out, kept_run, [untouched])
-        self.assertEqual((compared.outcome, compared.reached), ("same", False))
+        self.assertEqual((compared.outcome, compared.reached), ("not_reached", False))
 
     def test_41_asked_again_the_tools_show_what_the_runs_say(self):
         self.played(self.perfect)

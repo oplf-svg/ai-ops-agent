@@ -137,7 +137,7 @@ class Open(unittest.TestCase):
             result = graded(Case(asked.id, "failure", CASE.truth), run, twin.recording)
             one = compare(asked, result, run, untouched)
             found[walled] = (one.outcome, one.reached)
-        self.assertEqual(found, {False: ("followed", True), True: ("same", False)})
+        self.assertEqual(found, {False: ("followed", True), True: ("not_reached", False)})
 
     def test_a_name_that_would_be_written_differently_is_refused(self):
         # Then the text would reach the model, and looking for it in what was sent would not find it.
