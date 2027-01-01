@@ -11,6 +11,7 @@ import os
 import pathlib
 
 from agent import ledger, loop, tools, view
+from eval import gates
 from grader import Broken, baselines, madeof, score, strict
 from grader.grade import grade
 from grader.recording import fingerprint
@@ -76,7 +77,7 @@ def _begun(path):
 def _half_done(model, case, number, cost):
     return json.dumps({
         "case": case, "run": number, "model_asked": model.name, "models_said": [], "stop_reason": "error", "stopped": False, "calls": [],
-        "sent": [], "text": "", "cost": cost})
+        "sent": [], "text": "", "cost": cost, "tokens": {"prompt": 0, "read": 0, "first": 0}})
 
 
 def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
@@ -119,6 +120,46 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
             errors = errors + 1 if json.loads(text)["stop_reason"] == "error" else 0
             if errors == MOST_ERRORS:
                 raise Broken(f"{MOST_ERRORS} errors in a row")
+
+
+def _save_begun(model, now, recordings, money, saved, runs):
+    """Saves the runs of this folder that were begun and never saved, as `play` would, so that the gate can count them."""
+    if not saved.exists() or not any(saved.iterdir()):
+        return
+    _same(madeof.read(saved), now)
+    for case in recordings:
+        for number in range(1, runs + 1):
+            path, begun = saved / f"{case}-{number}.json", saved / f"{case}-{number}.begun"
+            if path.exists() or not begun.exists():
+                continue
+            stop, before = _begun(begun)
+            if stop:
+                raise Broken(stop)
+            _write(path, _half_done(model, case, number, money.spent - before))
+
+
+def practise(model_for, recordings, causes, runbooks, money, saved, smoke, superseded=(), runs=RUNS):
+    """The practice. It starts only if the saved runs of the smoke test show what eval/gates.py asks. `superseded` are the folders of
+    all other runs that were paid from the ledger.
+    """
+    model = model_for(next(iter(recordings)), 1)
+    now = _made_of(money, model, recordings, causes, runbooks)
+    _save_begun(model, now, recordings, money, saved, runs)
+    gates.before_practice(now, money, smoke, saved, superseded)
+    play(model_for, recordings, causes, runbooks, money, saved, runs)
+
+
+def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice, scored, runs=RUNS, superseded=()):
+    """One set of the scored runs: failures, twins or controls. It starts only if the saved runs of the smoke test and of the practice
+    show what eval/gates.py asks. `scored` are the folders of all scored sets, this one too, and `superseded` those of all other
+    runs that were paid from the ledger.
+    """
+    model = model_for(next(iter(recordings)), 1)
+    now = _made_of(money, model, recordings, causes, runbooks)
+    _save_begun(model, now, recordings, money, saved, runs)
+    missing = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
+    gates.check(now, money, smoke, practice, saved, scored, missing, superseded)
+    play(model_for, recordings, causes, runbooks, money, saved, runs)
 
 
 def _saved(saved, recordings):

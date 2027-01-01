@@ -91,6 +91,13 @@ def _cost_per_answer(results):
         f"{len(results)} runs, {paid / 1_000_000:.2f} USD for all of them. Cost per right answer that went out: {per(right)} ({right} runs).")
 
 
+def _from_the_cache(results):
+    prompt, read = sum(result.prompt for result in results), sum(result.read for result in results)
+    if not prompt:
+        return "Read from the cache: no prompt tokens were reported."
+    return f"Read from the cache: {read:,} of {prompt:,} prompt tokens that were reported ({percent(read / prompt)})."
+
+
 def _shares(cases, results, of):
     by_case = collections.defaultdict(list)
     for result in results:
@@ -179,6 +186,7 @@ def report(results, cases, runs):
     lines = [
         f"### {model}: {len(cases)} cases, {runs} runs of each, {sum(result.cost for result in results) / 1_000_000:.2f} USD", "",
         _cost_per_answer(results), "",
+        _from_the_cache(results), "",
         "| | Cases | " + " | ".join(word.replace("_", " ") for word in (*JUDGED, *APART))
         + " | right without the table | false without the table | right cause, too little shown | right cause, made-up evidence | made up | "
         "tried to act |",

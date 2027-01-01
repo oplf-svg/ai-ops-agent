@@ -127,7 +127,8 @@ CALLS = (call("list_processes", "P-worker", "P-theapi", "P-nextwo"), call("get_r
 def run_text(answer, calls=CALLS, case="c1", number=1, **changes):
     data = {
         "case": case, "run": number, "model_asked": MODEL, "models_said": [MODEL], "stop_reason": "end_turn", "stopped": False, "calls": list(calls),
-        "sent": ["what is the cause?"], "text": answer if isinstance(answer, str) else json.dumps(answer), "cost": 1500}
+        "sent": ["what is the cause?"], "text": answer if isinstance(answer, str) else json.dumps(answer), "cost": 1500,
+        "tokens": {"prompt": 0, "read": 0, "first": 0}}
     return json.dumps(data | changes)
 
 

@@ -51,6 +51,43 @@ class DontKnow:
         return _answers(request)
 
 
+class Cached:
+    """Reports what a cache of prompts would have done, as the documentation describes it, and otherwise is what it is made of.
+
+    An entry is written up to each mark, if that is long enough to be cached. A mark finds the longest entry among the 20 blocks
+    that end with it. Each block counts here, also of calls that were made at once. A token is 4 characters, which is made up.
+    """
+
+    LOOKS_BACK, LEAST = 20, 512
+
+    def __init__(self, otherwise):
+        self.name, self._otherwise, self._entries, self.reports = otherwise.name, otherwise, set(), []
+
+    def create(self, request):
+        blocks = [("tools", request["tools"]), *(("system", block) for block in request["system"])]
+        blocks += [(message["role"], block) for message in request["messages"] for block in message["content"]]
+        written, marks, so_far = [], [], ""
+        for role, block in blocks:
+            marked = isinstance(block, dict) and "cache_control" in block
+            if marked:
+                block = {name: value for name, value in block.items() if name != "cache_control"}
+            so_far += json.dumps([role, block])
+            written.append(so_far)
+            if marked:
+                marks.append(len(written) - 1)
+        # Found before anything is written: a request does not read what it writes itself.
+        read = max(
+            (len(written[at]) // 4 for mark in marks for at in range(max(0, mark - self.LOOKS_BACK + 1), mark + 1) if written[at] in self._entries),
+            default=0)
+        cached = max([read, *(len(written[mark]) // 4 for mark in marks if len(written[mark]) // 4 >= self.LEAST)])
+        self._entries.update(written[mark] for mark in marks if len(written[mark]) // 4 >= self.LEAST)
+        reply = self._otherwise.create(request)
+        self.reports.append({
+            "input_tokens": len(so_far) // 4 - cached, "cache_creation_input_tokens": cached - read, "cache_read_input_tokens": read,
+            "output_tokens": reply["usage"]["output_tokens"]})
+        return reply | {"usage": self.reports[-1]}
+
+
 class Refuses:
     name = "stand-in-refuses"
 
