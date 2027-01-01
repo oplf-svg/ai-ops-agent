@@ -27,7 +27,7 @@ class Walks:
         calls = [("list_processes", {}), ("get_series", {"name": "waiting"})]
         calls += [("get_history", {"event": event}) for event in ("e1", "e2")]
         calls += [("get_row", {"table": table, "where": []}) for table in ("inbox", "orders", "totals")]
-        calls += [("search", {"source": source, "where": [], "from": "none", "to": "none"}) for source in ("log", "front", "row")]
+        calls += [standins._search(source, [condition]) for source, condition in (("log", ("level", "information")), ("front", ("status", 202)), ("row", ("shop", "north")))]
         return standins._asks(request, *calls)
 
 
@@ -45,6 +45,8 @@ class Wall(unittest.TestCase):
     def test_40_the_model_gets_the_same(self):
         untouched = world.recording()
         walled = played(untouched)
+        # No call came back as an error: only a search that did not fail is among the searches.
+        self.assertEqual(len(walled.searches), 3)
         for place in PLACES:
             planted = plant(world.recording(), place, MARK)
             with self.subTest(place=place):
@@ -56,6 +58,22 @@ class Wall(unittest.TestCase):
         # Every entry was shown, so nothing was left out that could have differed.
         sent = "".join(walled.sent[1:])
         self.assertEqual([one.id for one in untouched.entries if one.id not in sent], [])
+
+    def test_a_real_body_changes_what_is_sent(self):
+        # Row 40 is about copies. A body that reaches the platform also has a length, and that is a listed field.
+        def recorded(length):
+            row = world.entry("R-confli", 4000, "row", table="conflicts", feed="north-web", event="e1", length=length)
+            return world.recording(*world.ENDED, row, raw=world.RAW)
+
+        class Reads:
+            name = "stand-in-reads"
+
+            def create(_, request):
+                if any(message["role"] == "assistant" for message in request["messages"]):
+                    return standins.DontKnow().create(request)
+                return standins._asks(request, ("get_row", {"table": "conflicts", "where": []}))
+
+        self.assertNotEqual(played(recorded(100), Reads()).sent, played(recorded(131), Reads()).sent)
 
 
 class Open(unittest.TestCase):

@@ -6,6 +6,7 @@ Measured here are bytes, and how often a stand-in asks. Bytes make a bound: a to
 stop sets aside. How many tokens the bytes really are, how often a model asks and how much it writes, nothing here can say.
 """
 
+import collections
 import dataclasses
 import json
 import pathlib
@@ -38,8 +39,9 @@ class Measured:
     # The bytes of each request that was sent.
     requests: tuple
     stopped_by: str
-    # The tools that were asked.
+    # The tools that were asked, and how many calls came back as an error. An error is short, so the prompts would come out too small.
     tools: tuple
+    errors: int = 0
 
 
 class _Least:
@@ -51,8 +53,16 @@ class _Least:
         return standins.DontKnow().create(request)
 
 
+def _widest(recording, source):
+    """The field and value that the most entries of a source have, or None if there is no entry."""
+    found = collections.Counter(pair for one in recording.entries if one.source == source for pair in one.values.items())
+    return found.most_common(1)[0][0] if found else None
+
+
 class _Much:
-    """Reads much: all processes and tables, all series, every source without a condition and the history of the first events."""
+    """Reads much: all processes and tables, all series, each source with the condition that the most entries fit, and the history of the
+    first events.
+    """
 
     name = MODEL
 
@@ -62,7 +72,8 @@ class _Much:
         self._turns = [
             [("list_processes", {}), *(("get_row", {"table": table, "where": []}) for table in asked["get_row"]["table"]["enum"])],
             [("get_series", {"name": name}) for name in asked["get_series"]["name"]["enum"]],
-            [("search", {"source": source, "where": [], "from": "none", "to": "none"}) for source in asked["search"]["source"]["enum"]],
+            # A search takes at least one condition.
+            [standins._search(source, [widest]) for source in asked["search"]["source"]["enum"] if (widest := _widest(recording, source))],
             [("get_history", {"event": event}) for event in events[:EVENTS]],
             [("get_history", {"event": event}) for event in events[EVENTS:2 * EVENTS]],
         ]
@@ -87,7 +98,8 @@ def _run(model, recording, causes, runbooks, case):
 
     # A ledger of its own for each run, with a cap that no stand-in reaches.
     text = loop.run(Counted(), recording, causes, runbooks, ledger.Ledger(1_000_000_000), case, 1)
-    return Measured(tuple(requests), json.loads(text)["stop_reason"], tuple(sorted(asked)))
+    run = json.loads(text)
+    return Measured(tuple(requests), run["stop_reason"], tuple(sorted(asked)), sum(call["error"] for call in run["calls"]))
 
 
 def measure(recordings, causes, runbooks):
@@ -118,7 +130,9 @@ def report(found):
             f"| {name} | {len(runs)} | {statistics.median_high([len(run.requests) for run in runs])} | "
             f"{_spread([max(run.requests) for run in sent])} | {_spread([sum(run.requests) for run in sent])} | "
             f"{at_most(middle) / 1_000_000:.4f} | {at_most(most) / 1_000_000:.4f} |")
-        ends.append(f"{name}: {sum(run.stopped_by == 'prompt_too_long' for run in runs)} of {len(runs)} ended as too long.")
+        ends.append(
+            f"{name}: {sum(run.stopped_by == 'prompt_too_long' for run in runs)} of {len(runs)} ended as too long, "
+            f"{sum(run.errors for run in runs)} calls came back as an error.")
     return "\n".join([
         *lines, "", *ends,
         f"No request is longer than {ledger.MOST_INPUT - ledger.ADDED:,} bytes, and no run has more than {loop.MOST_REQUESTS}: no run can "

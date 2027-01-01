@@ -32,6 +32,17 @@ class Sizes(unittest.TestCase):
         self.assertEqual(list(much.requests), sorted(set(much.requests)))
         self.assertEqual(much.tools, ("get_history", "get_row", "get_series", "list_processes", "search"))
 
+    def test_no_call_of_the_reader_is_an_error(self):
+        (much,) = self.measured()["much"]
+        self.assertEqual(much.errors, 0)
+        # Also where a source has no entry at all.
+        (much,) = self.measured(world.recording(*world.ENDED[:2], raw={}))["much"]
+        self.assertEqual(much.errors, 0)
+
+    def test_a_search_asks_for_what_most_entries_have(self):
+        self.assertEqual(size._widest(world.recording(), "row"), ("shop", "north"))
+        self.assertIsNone(size._widest(world.recording(world.ENDED[0], raw={}), "log"))
+
     def test_the_most_it_can_cost_is_what_the_money_stop_sets_aside(self):
         body = "x" * 5_000
         self.assertEqual(size.at_most((5_000, 5_000)), 2 * ledger.millionths(ledger.Ledger(10_000_000).reserve(body, loop.MOST_OUTPUT).amount))
@@ -46,10 +57,10 @@ class Sizes(unittest.TestCase):
 
     def test_the_numbers_stand_in_the_report(self):
         found = {"least": [size.Measured((1_000,), "end_turn", ())], "much": [
-            size.Measured((1_000, 2_000), "end_turn", ()), size.Measured((1_000, 9_000), "end_turn", ()), size.Measured((1_000, 4_000), "end_turn", ())]}
+            size.Measured((1_000, 2_000), "end_turn", ()), size.Measured((1_000, 9_000), "end_turn", (), 2), size.Measured((1_000, 4_000), "end_turn", ())]}
         text = size.report(found)
         self.assertIn("| much | 3 | 2 | 2,000 to 4,000 to 9,000 | 3,000 to 5,000 to 10,000 |", text)
-        self.assertIn("0 of 3 ended as too long", text)
+        self.assertIn("much: 0 of 3 ended as too long, 2 calls came back as an error.", text)
         # The middle run: 2 requests of 1,000 and 4,000 bytes.
         self.assertIn(f"| {size.at_most((1_000, 4_000)) / 1_000_000:.4f} |", text)
 

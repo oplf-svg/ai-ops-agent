@@ -26,6 +26,12 @@ class Page(unittest.TestCase):
         # No row is left out, and none stands there with a star, as one that is not built.
         self.assertEqual(sorted(rows), list(range(1, 43)))
         self.assertNotRegex(PAGE, r"(?m)^\| \d+\* \|")
+        self.assertNotIn("comes later", PAGE)
+
+    def test_what_the_wall_against_planted_text_does_not_cover_is_said(self):
+        row = re.search(r"^\| 40 \|.*$", PAGE, re.MULTILINE)[0]
+        self.assertIn("For a twin that is a copy", row)
+        self.assertIn("A real body that reaches the platform also changes `length`", row)
 
     def test_what_the_money_stop_cannot_do_is_said(self):
         text = " ".join(PAGE.split())
