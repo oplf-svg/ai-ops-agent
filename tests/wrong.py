@@ -957,6 +957,17 @@ def mistakes():
     wrong("planted.lines_are_sent", "The lines as they were written reach a model, with all that stands in them", "test_40_the_model_gets_the_same", ('"left_out": len(entries) - len(shown),', '"left_out": len(entries) - len(shown), "lines": [self._recording.raw.get(one.id) for one in entries[:MOST_SHOWN]],'))
     wrong = of("loop", "agent")
     wrong("planted.view_dropped", "The loop does not pass on the view that it was given", "test_a_follower_follows_only_in_the_open", ("tools.Tools(recording, number, show)", "tools.Tools(recording, number)"))
+    wrong = of("size", "eval")
+    wrong("size.other_name", "The request is measured with a shorter name than the model has", "test_the_least_is_one_request_as_the_loop_sends_it", ("    name = MODEL\n\n    def create(self, request):\n        return standins.DontKnow()", '    name = "m"\n\n    def create(self, request):\n        return standins.DontKnow()'))
+    wrong("size.characters", "Characters are counted, and bytes are paid for", "test_the_least_is_one_request_as_the_loop_sends_it", ('len(json.dumps(request, ensure_ascii=False).encode("utf-8"))', "len(json.dumps(request, ensure_ascii=False))"))
+    wrong("size.no_rows", "The reader does not look at the tables", "test_the_reader_reads_with_every_tool_and_sends_its_history_again", ('*(("get_row", {"table": table, "where": []}) for table in asked["get_row"]["table"]["enum"])', ""))
+    wrong("size.added_left_out", "What the service adds is not counted in the bound", "test_the_most_it_can_cost_is_what_the_money_stop_sets_aside", ('(bytes_ + ledger.ADDED) * ledger.PRICES["write"]', 'bytes_ * ledger.PRICES["write"]'))
+    wrong("size.cheap_input", "The bound takes the cheaper price of what goes in", "test_the_most_it_can_cost_is_what_the_money_stop_sets_aside", ('ledger.PRICES["write"]', 'ledger.PRICES["input"]'))
+    wrong("size.short_longest", "The longest run is taken as shorter than it can be", "test_the_most_it_can_cost_is_what_the_money_stop_sets_aside", ("ledger.MOST_INPUT - ledger.ADDED] * loop.MOST_REQUESTS", "ledger.MOST_INPUT // 2] * loop.MOST_REQUESTS"))
+    wrong("size.too_long_unsaid", "A run that grew too long is not counted as that", "test_a_run_that_grows_too_long_is_counted_as_that", ('sum(run.stopped_by == \'prompt_too_long\' for run in runs)', "0"))
+    wrong("size.largest_as_middle", "The largest run is given as the middle one", "test_the_numbers_stand_in_the_report", ("by_cost[len(by_cost) // 2].requests", "by_cost[-1].requests"))
+    wrong("size.nothing_measured", "An empty folder gives numbers", "test_an_empty_folder_is_not_measured", ("    if not recordings:\n", "    if recordings is None:\n"))
+    wrong("size.few_causes", "The model is told of no cause, and the prompt is shorter for it", "test_it_reads_the_folder_that_it_is_given", ("causes = {code: table.sentences[code] for code in table.causes}", "causes = {}"))
     return found
 
 
