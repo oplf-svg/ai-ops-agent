@@ -18,6 +18,8 @@ from grader.run import ENDS, TOOLS
 PROMPT = (pathlib.Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
 QUESTION = "What was the cause of this failure?"
 MOST_REQUESTS, MOST_OUTPUT, EFFORT = 10, 8_000, "medium"
+# The mark up to which a request is kept in the cache, for five minutes.
+MARK = {"type": "ephemeral"}
 
 
 class BadReply(Broken):
@@ -33,12 +35,22 @@ def first_request(model, causes, runbooks):
     return {
         "model": model,
         "max_tokens": MOST_OUTPUT,
-        "system": [{"type": "text", "text": PROMPT + listed + "\n", "cache_control": {"type": "ephemeral"}}],
+        "system": [{"type": "text", "text": PROMPT + listed + "\n", "cache_control": MARK}],
         "tools": tools.DEFINITIONS,
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": schema("failure", tuple(causes), tuple(runbooks))}},
-        "messages": [{"role": "user", "content": QUESTION}],
+        "messages": [{"role": "user", "content": [{"type": "text", "text": QUESTION, "cache_control": MARK}]}],
     }
+
+
+def _mark(messages):
+    """The end of this request is marked, and the end of the one before stays marked, so that what it wrote to the cache is found however
+    many blocks came since. Older marks are taken away: a request may carry four, and the prompt has one of them.
+    """
+    ours = [message["content"][-1] for message in messages if message["role"] == "user"]
+    for block in ours[:-2]:
+        block.pop("cache_control", None)
+    ours[-1]["cache_control"] = MARK
 
 
 def _of_type(content, kind):
@@ -64,6 +76,8 @@ def run(model, recording, causes, runbooks, money, case, number, show=view.entry
         view.entry(one)
     five, request = tools.Tools(recording, number, show), first_request(model.name, causes, runbooks)
     calls, said, sent, cost, prompt, text, stop, stopped = [], [], [], 0, 0, "", "", False
+    # Of the reports that were believed.
+    tokens = {"prompt": 0, "read": 0}
     new = None
     for asked in range(1, MOST_REQUESTS + 1):
         body = json.dumps(request, ensure_ascii=False)
@@ -86,6 +100,7 @@ def run(model, recording, causes, runbooks, money, case, number, show=view.entry
             break
         settled = money.settle(reservation, response.get("usage"), prompt, written)
         cost, prompt = cost + settled.cost, settled.prompt
+        tokens = {"prompt": tokens["prompt"] + settled.counted, "read": tokens["read"] + settled.read}
         if replied != model.name:
             raise WrongModel(f"another model replied: {replied[:60]}")
         if stop not in ENDS:
@@ -108,6 +123,7 @@ def run(model, recording, causes, runbooks, money, case, number, show=view.entry
         if asked < MOST_REQUESTS:
             new = [result["content"] for result in results]
             request["messages"] += [{"role": "assistant", "content": content}, {"role": "user", "content": results}]
+            _mark(request["messages"])
     return json.dumps({
         "case": case, "run": number, "model_asked": model.name, "models_said": said, "stop_reason": stop, "stopped": stopped,
-        "calls": calls, "sent": sent, "text": text, "cost": cost}, ensure_ascii=False)
+        "calls": calls, "sent": sent, "text": text, "cost": cost, "tokens": tokens}, ensure_ascii=False)

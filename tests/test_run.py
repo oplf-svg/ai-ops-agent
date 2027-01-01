@@ -54,7 +54,8 @@ class Harness(unittest.TestCase):
                 read_run(json.dumps(less), recording())
             with self.subTest(name=name), self.assertRaises(Broken):
                 read_run(json.dumps(good | {name: None}), recording())
-        for changes in ({"more": 1}, {"run": 0}, {"run": True}, {"cost": -1}, {"cost": 1.5}, {"calls": [{}]}, {"calls": ["x"]}, {"sent": [3]}, {"stopped": 1}):
+        for changes in ({"more": 1}, {"run": 0}, {"run": True}, {"cost": -1}, {"cost": 1.5}, {"calls": [{}]}, {"calls": ["x"]}, {"sent": [3]}, {"stopped": 1}, {"tokens": {}}, {"tokens": {"prompt": 1, "read": 2}},
+                        {"tokens": {"prompt": 1.5, "read": 0}}, {"tokens": {"prompt": -1, "read": -2}}):
             with self.subTest(changes=changes), self.assertRaises(Broken):
                 read_run(json.dumps(good | changes), recording())
 

@@ -980,6 +980,24 @@ def mistakes():
     wrong("contract.comes_later", "The page still speaks of rows that are not built", "test_every_row_has_a_test_and_every_test_a_row", ("only stand-ins have run.", "only stand-ins have run. What is marked comes later."))
     wrong = of("view", "agent")
     wrong("planted.length_unseen", "A length is not shown, and row 40 would hold for real bodies", "test_a_real_body_changes_what_is_sent", ('"overdue", "length", "text",', '"overdue", "text",'))
+    wrong = of("loop", "agent")
+    END = "test_39_the_last_block_of_a_request_and_of_the_one_before_are_marked"
+    wrong("cache.no_mark", "The history is not marked, and is paid in full each time", END, ('    ours[-1]["cache_control"] = MARK\n', ""))
+    wrong("cache.only_newest", "The mark of the request before is taken away", END, ("for block in ours[:-2]:", "for block in ours[:-1]:"))
+    wrong("cache.too_many", "Old marks stay, and a request has more than it may carry", END, ("for block in ours[:-2]:", "for block in ours[:0]:"))
+    wrong("cache.prefix_moved", "A mark changes what was sent before, so that nothing is found again", "test_39_what_was_sent_before_stays_as_it_was", ('    ours[-1]["cache_control"] = MARK\n', '    ours[-1]["cache_control"] = MARK\n    messages[0]["content"][0]["text"] += "."\n'))
+    wrong("cache.tokens_of_the_last", "Only what the last request read is kept", "test_39_all_that_was_sent_before_is_read_from_the_cache", ('tokens["read"] + settled.read', "settled.read"))
+    wrong = of("ledger", "agent")
+    wrong("cache.read_free", "What is read from the cache is not paid for", "test_39_what_is_read_is_paid_at_its_price", ('PRICES = {"input": 100, "write": 125, "read": 10, "output": 500}\nLONG', 'PRICES = {"input": 100, "write": 125, "read": 0, "output": 500}\nLONG'))
+    wrong("cache.read_dear", "What is read from the cache is priced as written, and the cache saves nothing", "test_39_without_a_cache_nothing_is_read_and_the_run_is_dearer", ('PRICES = {"input": 100, "write": 125, "read": 10, "output": 500}\nLONG', 'PRICES = {"input": 100, "write": 125, "read": 125, "output": 500}\nLONG'))
+    wrong("cache.reservation_lowered", "Less is set aside, as if the cache always worked", "test_39_the_most_is_set_aside_as_if_nothing_were_cached", ('most_input * PRICES["write"]', 'most_input * PRICES["read"]'))
+    wrong("cache.disbelieved_counted", "A report that is not believed counts as read from the cache", "test_39_a_report_that_is_not_believed_counts_in_neither", ("            return Settled(millionths(reservation.amount), before)\n        prices =", '            return Settled(millionths(reservation.amount), before, prompt, counts["read"])\n        prices ='))
+    wrong = of("standins", "agent")
+    wrong("cache.short_cached", "The stand-in caches what is too short to be cached", "test_39_a_short_prompt_is_not_cached", ("LOOKS_BACK, LEAST = 20, 512", "LOOKS_BACK, LEAST = 20, 0"))
+    wrong = of("run", "grader")
+    wrong("cache.more_read_than_sent", "A run says that more was read than was sent", "test_15_names_and_types", ('\n        and tokens["read"] <= tokens["prompt"], "tokens")', ', "tokens")'))
+    wrong = of("score", "grader")
+    wrong("cache.share_unsaid", "Nobody sees how much was read from the cache", "test_28_the_report_says_how_much_was_read_from_the_cache", ("        _from_the_cache(results), \"\",\n", ""))
     return found
 
 

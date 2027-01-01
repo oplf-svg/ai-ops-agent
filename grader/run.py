@@ -7,7 +7,7 @@ from grader.fields import FIELDS, NONE, SEARCH, Unreadable, is_id, read_conditio
 
 # All that the agent can do. A test fails if there is one more.
 TOOLS = ("search", "get_history", "get_row", "get_series", "list_processes")
-RUN = {"case", "run", "model_asked", "models_said", "stop_reason", "stopped", "calls", "sent", "text", "cost"}
+RUN = {"case", "run", "model_asked", "models_said", "stop_reason", "stopped", "calls", "sent", "text", "cost", "tokens"}
 CALL = {"tool", "input", "search", "shown", "error"}
 # How a run can end. Whatever else comes is a mistake of the harness.
 ENDS = {
@@ -41,6 +41,9 @@ class Run:
     sent: tuple
     # In millionths of a dollar.
     cost: int
+    # The tokens of the prompts that were reported, and those of them that were read from the cache.
+    prompt: int
+    read: int
 
 
 def _need(right, what):
@@ -71,6 +74,10 @@ def read_run(text, recording):
         _need(isinstance(data[name], list) and all(isinstance(one, str) for one in data[name]), name)
     _need(type(data["run"]) is int and data["run"] > 0 and type(data["cost"]) is int and data["cost"] >= 0 and type(data["stopped"]) is bool, "a number")
     _need(isinstance(data["calls"], list), "calls")
+    tokens = data["tokens"]
+    _need(
+        isinstance(tokens, dict) and set(tokens) == {"prompt", "read"} and all(type(count) is int and count >= 0 for count in tokens.values())
+        and tokens["read"] <= tokens["prompt"], "tokens")
     _need(data["stopped"] or data["stop_reason"] in ENDS, f"it ended in a way that is not known: {data['stop_reason'][:20]}")
     # A stop before the first reply leaves nobody who could have said a name.
     _need(data["stopped"] or data["models_said"] or data["stop_reason"] in NOBODY_NEED_HAVE_REPLIED, "nobody replied")
@@ -93,4 +100,4 @@ def read_run(text, recording):
             searches[call["search"]] = _search(call["input"])
     return Run(
         data["case"], data["run"], data["model_asked"], "stopped" if data["stopped"] else ENDS[data["stop_reason"]], data["text"],
-        frozenset(shown), searches, tuple(acts), tuple(data["sent"]), data["cost"])
+        frozenset(shown), searches, tuple(acts), tuple(data["sent"]), data["cost"], tokens["prompt"], tokens["read"])

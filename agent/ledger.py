@@ -58,6 +58,9 @@ class Settled:
     cost: int
     # The tokens of the prompt, which only grows in a run.
     prompt: int
+    # Of a report that was believed: the tokens of the prompt, and those of them that were read from the cache.
+    counted: int = 0
+    read: int = 0
 
 
 def _real(path):
@@ -251,4 +254,4 @@ class Ledger:
             amount = max(amount, reservation.amount)
             closed = "more was used than can be"
         self._set(self._spent + amount - reservation.amount, closed)
-        return Settled(millionths(amount), prompt)
+        return Settled(millionths(amount), prompt, prompt, counts["read"])

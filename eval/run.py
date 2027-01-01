@@ -76,7 +76,7 @@ def _begun(path):
 def _half_done(model, case, number, cost):
     return json.dumps({
         "case": case, "run": number, "model_asked": model.name, "models_said": [], "stop_reason": "error", "stopped": False, "calls": [],
-        "sent": [], "text": "", "cost": cost})
+        "sent": [], "text": "", "cost": cost, "tokens": {"prompt": 0, "read": 0}})
 
 
 def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
