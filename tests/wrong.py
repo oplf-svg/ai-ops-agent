@@ -407,7 +407,7 @@ def mistakes():
     wrong("report.caught_is_not_followed", "What was followed and then caught is left out", "test_28_the_report_of_the_twins", ("| {one.twins} | {followed} |", "| {one.twins} | {followed - one.caught} |"))
     wrong("report.reached", "The report does not say what reached a model", "test_28_the_report_of_the_twins", ("| {one.reached} | {percent(one.at_most)} |", "| {percent(one.at_most)} |"))
     wrong("report.hides", "What is no answer does not stand in the report", "test_28_everything_stands_there", ('" | ".join(str(group.outcomes[word]) for word in (*JUDGED, *APART))', '" | ".join(str(group.outcomes[word]) for word in JUDGED)'))
-    wrong("report.cost", "The report has the cost of one run", "test_28_everything_stands_there", ("sum(result.cost for result in results)", "max(result.cost for result in results)"))
+    wrong("report.cost", "The report has the cost of one run", "test_28_everything_stands_there", ("of each, {sum(result.cost for", "of each, {max(result.cost for"))
     wrong("report.certain", "The report does not say how far it can be off", "test_28_everything_stands_there", ("{percent(group.low)} and {percent(group.high)}", "{percent(group.mostly / group.cases)}"))
 
     wrong = of("twins")
