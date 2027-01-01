@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from agent import ledger, standins
 from eval import gates, run
@@ -349,12 +350,36 @@ class Gates(unittest.TestCase):
         self.assertEqual(str(raised.exception), "another model replied")
         self.assertFalse((self.saved / "c1-1.json").exists())
 
-    def test_39_nothing_is_saved_into_runs_of_other_code(self):
+    def test_39_a_cut_off_run_is_saved_after_the_code_has_changed(self):
         with self.assertRaises(KeyboardInterrupt):
             self.full(model=Dies(self.cached))
         path = self.saved / "made-of.json"
         path.write_text(json.dumps(json.loads(path.read_text(encoding="utf-8")) | {"code": "another"}), encoding="utf-8")
-        with self.assertRaisesRegex(Broken, "made of something else: code"):
+        # The folder of the old code is no scored set any more.
+        self.full(saved=self.twins, case="t1", scored=[self.twins], superseded=[self.saved])
+        self.assertTrue((self.saved / "c1-1.json").exists() and (self.twins / "t1-1.json").exists())
+
+    def test_39_a_run_that_the_ledger_did_not_count_is_played_again(self):
+        # Cut off after the note that a run is begun, and before the ledger counted it.
+        with mock.patch.object(self.money, "begin", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.full()
+        self.assertTrue((self.saved / "c1-1.begun").exists())
+        self.full()
+        self.assertNotEqual(json.loads((self.saved / "c1-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
+
+    def test_39_an_uncounted_run_of_another_set_is_seen_before_more_is_paid(self):
+        with mock.patch.object(self.money, "begin", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.full(saved=self.twins, case="t1")
+        self.full()
+        self.full(saved=self.twins, case="t1")
+        self.assertNotEqual(json.loads((self.twins / "t1-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
+
+    def test_39_nothing_is_saved_into_the_runs_of_another_ledger(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.full(model=Dies(self.cached))
+        path = self.saved / "made-of.json"
+        path.write_text(json.dumps(json.loads(path.read_text(encoding="utf-8")) | {"ledger": "another"}), encoding="utf-8")
+        with self.assertRaises((Broken, gates.Refused)):
             self.full()
         self.assertFalse((self.saved / "c1-1.json").exists())
 

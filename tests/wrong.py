@@ -4,6 +4,9 @@ Each mistake names the test that has to notice it. Every one of these mistakes i
 the changed code does not even run (a name, an import, the syntax, an attribute or a type is wrong), has noticed nothing. And the other way round: each test is named by some mistake, because a
 test that nothing can make fail proves nothing.
 
+So that it does not take long, the named test runs first and by itself, if it passes that way on the unchanged copy. Only if it does
+not notice the mistake by itself, the other tests run as well, and what they find together is the verdict.
+
     python -I tests/wrong.py            all of them
     python -I tests/wrong.py 2/4        the second of four parts
     python -I tests/wrong.py NAME...    only these
@@ -57,9 +60,11 @@ class Found(unittest.TestResult):
 
 
 found = Found()
-tests = unittest.TestSuite()
+tests, loader = unittest.TestSuite(), unittest.TestLoader()
+if len(sys.argv) > 2:
+    loader.testNamePatterns = [sys.argv[2]]
 for name in json.loads(sys.argv[1]):
-    tests.addTests(unittest.defaultTestLoader.loadTestsFromName(f"tests.{name}"))
+    tests.addTests(loader.loadTestsFromName(f"tests.{name}"))
 tests.run(found)
 print(json.dumps({"run": found.testsRun, "failed": found.failed, "broken": found.broken}))
 """
@@ -803,6 +808,11 @@ def mistakes():
     wrong("list.stays", "A mistake stays in for the next one", missed, ("        path.write_text(before, " 'encoding="utf-8")\n', "        pass\n"))
     wrong("list.green_before", "The unchanged copy may fail", nothing, ('if unchanged["failed"] or ' 'unchanged["broken"] or ', "if "))
     wrong("list.some_before", "Not all tests have to run on the unchanged copy", nothing, (' or unchanged["run"] ' "!= sum(map(len, TESTS.values())):", ":"), ("sorted(TESTS if " "test is None else", "sorted(list(TESTS)[:1] if test is None else"))
+    wrong("list.never_by_itself", "Every test runs for every mistake", "test_the_named_test_runs_first_and_by_itself", ("if wrong.noticed_by " "in BY_ITSELF else None", "if False else None"))
+    wrong("list.only_by_itself", "What the named test does not see by itself is not looked at with the others", "test_the_named_test_runs_first_and_by_itself", ("if found is None " "or not noticed(found, wrong.noticed_by):", "if found is None:"))
+    wrong("list.broken_by_itself", "A test that only breaks by itself has noticed it", "test_the_named_test_runs_first_and_by_itself", ("return test in failed " "- broken", "return test in failed | broken"))
+    wrong("list.all_by_itself", "A test that fails by itself anyway is believed by itself", "test_a_test_that_fails_by_itself_is_not_believed_by_itself", ("zip(named, pool.map(by_itself, named), " "strict=True) if passed)", "zip(named, pool.map(by_itself, named), strict=True))"))
+    wrong("list.not_alone", "By itself is with the others", "test_by_itself_runs_no_other", ('f"*.{test}"' "]\n", '"*"]\n'))
     many = "test_one_of_many_is_enough_wherever_it_stands"
     wrong("list.some_only", "Only some of them are tried", many, ("looked = list(pool.map(" "one, todo))", "todo = todo[:100]\n            looked = list(pool.map(" "one, todo))"))
     wrong("list.one_folder", "Two are tried in one folder at the same time", many, ("folders.put(pathlib.Path(name) / " "str(number))", 'folders.put(pathlib.Path(name) / "0")'))
@@ -924,8 +934,8 @@ def mistakes():
     wrong("run.other_model_marked", "A run of another model is graded with the rest", "test_the_grader_takes_a_folder_that_says_once_what_made_it", ('        if run.model != made["model"]:\n', "        if False:\n"))
     wrong("run.other_set_marked", "Runs are graded against another set", "test_the_grader_takes_a_folder_that_says_once_what_made_it", ('    if made["set"] != madeof.of_set(recordings):\n', "    if False:\n"))
     wrong("run.reply_forgotten", "After a restart, another model counts as an error", "test_15_another_model_is_not_forgotten_at_the_next_start", ('                _write(begun, json.dumps({"stop": str(problem)}))\n', ""))
-    wrong("run.half_is_free", "A half done run costs nothing in the report", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ("money.spent - _begun(begun)[1]", "0"))
-    wrong("run.asked_again", "A run that was half done is asked again", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ("            if begun.exists():\n", "            if False:\n"))
+    wrong("run.half_is_free", "A half done run costs nothing in the report", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ('money.spent - spent))', '0))'))
+    wrong("run.asked_again", "A run that was half done is asked again", "test_39_what_is_finished_is_kept_and_what_was_half_done_is_broken", ('    _save_begun(saved, money)\n    errors', '    errors'))
     wrong("run.errors_go_on", "Whatever is wrong is paid for again and again", "test_14_errors_in_a_row_stop_the_rest_and_are_not_asked_again", ("            if errors == MOST_ERRORS:\n", "            if False:\n"))
     wrong("run.all_errors_count", "Errors are counted also with good runs between them", "test_14_only_errors_in_a_row_count", ('== "error" else 0', '== "error" else errors'))
     wrong("run.one_error_ends_all", "One error ends the set", "test_14_an_error_breaks_that_case_and_no_other", ("MOST_ERRORS = 3", "MOST_ERRORS = 1"))
@@ -1065,11 +1075,14 @@ def mistakes():
     wrong("gate_full.practice_drops_superseded", "The practice does not pass on what was made anew", "test_39_the_practice_starts_only_after_a_good_smoke_test", ('    gates.before_practice(now, money, smoke, saved, superseded)\n', '    gates.before_practice(now, money, smoke, saved, ())\n'))
     wrong("gate_full.full_drops_superseded", "The scored run does not pass on what was made anew", "test_39_records_that_were_made_anew_are_counted", ('scored, missing, superseded)\n', 'scored, missing, ())\n'))
     wrong = of("run", "eval")
-    wrong("gate_full.full_saves_nothing", "An interrupted scored run stops the full run for good", "test_39_an_interrupted_scored_run_is_saved_and_the_full_run_goes_on", ('_save_begun(model, now, recordings, money, saved, runs)\n    missing', 'missing'))
-    wrong("gate_full.practice_saves_nothing", "An interrupted practice run stops the practice for good", "test_39_an_interrupted_practice_run_is_saved_and_the_practice_goes_on", ('_save_begun(model, now, recordings, money, saved, runs)\n    gates.before_practice', 'gates.before_practice'))
-    wrong("gate_full.saved_as_free", "An interrupted run is saved as if it had cost nothing", "test_39_a_dear_interrupted_run_is_in_the_projection", ('money.spent - before))\n\n\ndef practise', '0))\n\n\ndef practise'))
-    wrong("gate_full.stop_saved_over", "A run that stopped a set is passed over, and the set goes to the gate", "test_39_a_stopped_set_is_not_saved_over", ("                raise Broken(stop)\n            _write(path,", "                continue\n            _write(path,"))
-    wrong("gate_full.saved_into_other_code", "A run is saved into a folder of other code", "test_39_nothing_is_saved_into_runs_of_other_code", ('    _same(madeof.read(saved), now)\n    for case', '    for case'))
+    wrong("gate_full.full_saves_nothing", "An interrupted scored run stops the full run for good", "test_39_an_interrupted_scored_run_is_saved_and_the_full_run_goes_on", ('for folder in (*scored, *superseded):\n        _save_begun(folder, money)', 'for folder in (*scored, *superseded):\n        pass'))
+    wrong("gate_full.practice_saves_nothing", "An interrupted practice run stops the practice for good", "test_39_an_interrupted_practice_run_is_saved_and_the_practice_goes_on", ('        _save_begun(folder, money)\n    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)\n    gates.before_practice', '        pass\n    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)\n    gates.before_practice'))
+    wrong("gate_full.saved_as_free", "An interrupted run is saved as if it had cost nothing", "test_39_a_dear_interrupted_run_is_in_the_projection", ('money.spent - spent))', '0))'))
+    wrong("gate_full.stop_saved_over", "A run that stopped a set is passed over, and the set goes to the gate", "test_39_a_stopped_set_is_not_saved_over", ('            raise Broken(stop)\n        if money.asked', '            continue\n        if money.asked'))
+    wrong("gate_full.old_code_left_open", "A cut off run of older code is never saved", "test_39_a_cut_off_run_is_saved_after_the_code_has_changed", ('for folder in (*scored, *superseded):', 'for folder in (*scored,):'))
+    wrong("gate_full.other_sets_left_open", "Only the own folder and the old ones are looked at for runs that were cut off", "test_39_an_uncounted_run_of_another_set_is_seen_before_more_is_paid", ('for folder in (*scored, *superseded):', 'for folder in (saved, *superseded):'))
+    wrong("gate_full.uncounted_locks", "A run that the ledger did not count is saved, and locks", "test_39_a_run_that_the_ledger_did_not_count_is_played_again", ('        if money.asked == asked:\n', '        if False:\n'))
+    wrong("gate_full.saved_into_another_ledger", "A run is saved into the folder of another ledger", "test_39_nothing_is_saved_into_the_runs_of_another_ledger", ('        if made["ledger"] != money.id:\n            continue\n', ''))
     return found
 
 
@@ -1086,15 +1099,38 @@ TESTS = {path.stem: re.findall(r"^    def (test_\w+)", path.read_text(encoding="
 ALONE = {"test_recorder", "test_red", "test_scripts", "test_wrong"}
 
 
-def run_in(folder, test=None):
-    """Runs the tests of the files among which this test is, or all."""
+# The tests that pass on the unchanged copy if nothing else runs with them.
+BY_ITSELF = set()
+
+
+def run_in(folder, test=None, only=False):
+    """Runs the tests of the files among which this test is, or all. With `only`, no test but this one."""
     alone = {name for name in TESTS.keys() & ALONE if test in TESTS[name]}
     names = sorted(TESTS if test is None else alone or TESTS.keys() - ALONE)
-    done = subprocess.run([sys.executable, "-B", "-c", RUN, json.dumps(names)], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120, env=os.environ | {"PYTHONPATH": ""})
+    words = [sys.executable, "-B", "-c", RUN]
+    if only:
+        words += [json.dumps([name for name in names if test in TESTS[name]]), f"*.{test}"]
+    else:
+        words += [json.dumps(names)]
+    done = subprocess.run(words, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120, env=os.environ | {"PYTHONPATH": ""})
     # Nothing was said: something ended it before its end.
     if done.returncode or not done.stdout:
         raise ValueError(f"the tests did not run: {done.stderr[-500:]}")
     return json.loads(done.stdout)
+
+
+def noticed(found, test):
+    """Whether this test looked and saw something wrong."""
+    failed, broken = ({id.rpartition(".")[2] for id in found[key]} for key in ("failed", "broken"))
+    return test in failed - broken
+
+
+def passes_by_itself(folder, test):
+    try:
+        found = run_in(folder, test, only=True)
+    except ValueError:
+        return False
+    return bool(found["run"]) and not found["failed"] and not found["broken"]
 
 
 def look(wrong, folder):
@@ -1103,7 +1139,9 @@ def look(wrong, folder):
     before = path.read_text(encoding="utf-8")
     try:
         path.write_text(wrong.put_into(before), encoding="utf-8")
-        found = run_in(folder, wrong.noticed_by)
+        found = run_in(folder, wrong.noticed_by, only=True) if wrong.noticed_by in BY_ITSELF else None
+        if found is None or not noticed(found, wrong.noticed_by):
+            found = run_in(folder, wrong.noticed_by)
     except ValueError as problem:
         return f"not valid: {problem}", ""
     finally:
@@ -1161,7 +1199,17 @@ def main(words):
         if unchanged["failed"] or unchanged["broken"] or unchanged["run"] != sum(map(len, TESTS.values())):
             raise SystemExit(f"The unchanged copy does not pass, so nothing can be proven: {unchanged}")
         print(f"The unchanged copy passes: {unchanged['run']} tests.", flush=True)
+        def by_itself(test):
+            folder = folders.get()
+            try:
+                return passes_by_itself(folder, test)
+            finally:
+                folders.put(folder)
+
+        named = sorted({wrong.noticed_by for wrong in todo})
         with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            BY_ITSELF.clear()
+            BY_ITSELF.update(test for test, passed in zip(named, pool.map(by_itself, named), strict=True) if passed)
             looked = list(pool.map(one, todo))
     missed = [f"{wrong.name}: {problem}" for wrong, (problem, _) in zip(todo, looked, strict=True) if problem]
     for line in missed:
