@@ -5,9 +5,10 @@ Covered: `practise` and `full` in eval/run.py. Not covered: `play` in the same f
 asks whatever is given to it, up to the cap of the ledger; and a scored set with larger recordings than the smoke test had, whose
 runs cost more than it showed. The aim is to stop an honest mistake, not somebody who edits the files.
 
-Every run that the ledger counts has to be in a folder that is named, with its cost. A run that was begun and never saved stops
-both, until the set is played again, which saves it. After a reply that stopped a set, or if another set was paid from the ledger
-before an interrupted run was saved, it stays stopped: then a new ledger, and a new smoke test and practice.
+Every run that the ledger counts has to be in a folder that is named, with its cost. A run of the practice or of a scored set that
+was begun and never saved is saved by the next `practise` or `full` on its folder, and then the gate decides; a smoke test is
+continued with `play`. After a reply that stopped a set, or if another set was paid from the ledger before an interrupted run was
+saved, both stay stopped: then a new ledger, and a new smoke test and practice.
 """
 
 from grader import Broken, madeof, strict
@@ -19,6 +20,8 @@ PLANNED = 459
 # the 40 controls of those, 3 runs each.
 SCORED = 360
 MOST_BY_SMOKE, MOST_PROJECTED = 8_000_000, 9_500_000
+# So far below the cap of the ledger the projection stays, if that is lower.
+KEPT_FREE = 500_000
 # Of the tokens of the prompts, in percent: so many have to be read from the cache, counted together over the runs that can tell.
 # The prompt with the causes and the tools is marked on its own, so it can be read although the history is not. A run can tell if
 # that alone would stay below the second share, which is lower than the first: so a history that is never read cannot pass.
@@ -149,7 +152,8 @@ def check(now, money, smoke, practice, saved, scored, missing, superseded):
     left = _left(now, money, saved, scored, missing)
     _all_paid(money, [smoke, practice, *scored, *superseded])
     projected = money.spent + max(cost for cost, *_ in second) * left
-    if projected > MOST_PROJECTED:
+    most = min(MOST_PROJECTED, money.cap - KEPT_FREE)
+    if projected > most:
         _no(
             f"with the {left} scored runs that are left, {projected / 1_000_000:.2f} USD would be paid, more than "
-            f"{MOST_PROJECTED / 1_000_000:.2f}")
+            f"{most / 1_000_000:.2f}")

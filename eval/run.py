@@ -122,11 +122,29 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 raise Broken(f"{MOST_ERRORS} errors in a row")
 
 
+def _save_begun(model, now, recordings, money, saved, runs):
+    """Saves the runs of this folder that were begun and never saved, as `play` would, so that the gate can count them."""
+    if not saved.exists() or not any(saved.iterdir()):
+        return
+    _same(madeof.read(saved), now)
+    for case in recordings:
+        for number in range(1, runs + 1):
+            path, begun = saved / f"{case}-{number}.json", saved / f"{case}-{number}.begun"
+            if path.exists() or not begun.exists():
+                continue
+            stop, before = _begun(begun)
+            if stop:
+                raise Broken(stop)
+            _write(path, _half_done(model, case, number, money.spent - before))
+
+
 def practise(model_for, recordings, causes, runbooks, money, saved, smoke, superseded=(), runs=RUNS):
     """The practice. It starts only if the saved runs of the smoke test show what eval/gates.py asks. `superseded` are the folders of
     all other runs that were paid from the ledger.
     """
-    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
+    model = model_for(next(iter(recordings)), 1)
+    now = _made_of(money, model, recordings, causes, runbooks)
+    _save_begun(model, now, recordings, money, saved, runs)
     gates.before_practice(now, money, smoke, saved, superseded)
     play(model_for, recordings, causes, runbooks, money, saved, runs)
 
@@ -136,8 +154,10 @@ def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice,
     show what eval/gates.py asks. `scored` are the folders of all scored sets, this one too, and `superseded` those of all other
     runs that were paid from the ledger.
     """
+    model = model_for(next(iter(recordings)), 1)
+    now = _made_of(money, model, recordings, causes, runbooks)
+    _save_begun(model, now, recordings, money, saved, runs)
     missing = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
-    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
     gates.check(now, money, smoke, practice, saved, scored, missing, superseded)
     play(model_for, recordings, causes, runbooks, money, saved, runs)
 

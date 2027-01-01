@@ -232,6 +232,10 @@ class Ledger:
         self._spent, self.closed, self.asked = spent, closed, asked
 
     @property
+    def cap(self):
+        return self._cap // 1000
+
+    @property
     def spent(self):
         return millionths(self._spent)
 

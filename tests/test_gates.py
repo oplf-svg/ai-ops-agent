@@ -2,6 +2,7 @@
 
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,7 @@ import unittest
 
 from agent import ledger, standins
 from eval import gates, run
+from grader import Broken
 from tests import world
 
 CAUSES = {code: "Made up." for code in world.table().causes}
@@ -26,6 +28,19 @@ class Reads:
         if standins._turn(request) < self._turns:
             return standins._asks(request, *([("get_row", {"table": "orders", "where": []})] * 15))
         return standins.DontKnow().create(request)
+
+
+class Dies:
+    """The same model, until the process is stopped in the middle of a run."""
+
+    def __init__(self, model):
+        self.name, self._model, self._left = model.name, model, 2
+
+    def create(self, request):
+        self._left -= 1
+        if self._left < 0:
+            raise KeyboardInterrupt
+        return self._model.create(request)
 
 
 class Gates(unittest.TestCase):
@@ -52,9 +67,9 @@ class Gates(unittest.TestCase):
             and json.loads((path.parent / "made-of.json").read_text(encoding="utf-8"))["ledger"] == self.money.id]
         self.money._set(1000 * sum(json.loads(path.read_text(encoding="utf-8"))["cost"] for path in paths), "", len(paths))
 
-    def practise(self, superseded=()):
+    def practise(self, superseded=(), model=None):
         run.practise(
-            lambda *_: self.cached, {"p1": world.recording()}, CAUSES, world.RUNBOOKS, self.money, self.practice, self.smoke,
+            lambda *_: model or self.cached, {"p1": world.recording()}, CAUSES, world.RUNBOOKS, self.money, self.practice, self.smoke,
             superseded, runs=2)
 
     def full(self, model=None, runs=2, saved=None, case="c1", scored=None, superseded=()):
@@ -298,6 +313,69 @@ class Gates(unittest.TestCase):
         with self.assertRaisesRegex(gates.Refused, why):
             self.practise(superseded)
         self.assertEqual(self.money.asked, asked)
+
+    def test_39_an_interrupted_scored_run_is_saved_and_the_full_run_goes_on(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.full(model=Dies(self.cached))
+        self.assertTrue((self.saved / "c1-1.begun").exists() and not (self.saved / "c1-1.json").exists())
+        self.full()
+        self.assertEqual(json.loads((self.saved / "c1-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
+        self.assertTrue((self.saved / "c1-2.json").exists())
+
+    def test_39_an_interrupted_practice_run_is_saved_and_the_practice_goes_on(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.practise(model=Dies(self.cached))
+        self.practise()
+        self.assertEqual(json.loads((self.practice / "p1-2.json").read_text(encoding="utf-8"))["stop_reason"], "error")
+
+    def test_39_a_dear_interrupted_run_is_in_the_projection(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.full(model=Dies(self.cached))
+        # As if the run had cost so much that all scored runs no longer fit, by one millionth.
+        practice = json.loads((self.practice / "p1-1.json").read_text(encoding="utf-8"))["cost"]
+        self.money._set(1000 * (gates.MOST_PROJECTED - practice * (gates.SCORED - 1) + 1), "")
+        asked = self.money.asked
+        with self.assertRaisesRegex(gates.Refused, "with the 359 scored runs that are left"):
+            self.full()
+        self.assertEqual((self.money.asked, (self.saved / "c1-2.json").exists()), (asked, False))
+
+    def test_39_a_stopped_set_is_not_saved_over(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.full(model=Dies(self.cached))
+        (self.saved / "c1-1.begun").write_text(json.dumps({"stop": "another model replied"}), encoding="utf-8")
+        with self.assertRaises((Broken, gates.Refused)) as raised:
+            self.full()
+        # Stopped before the gate, which would refuse for another reason.
+        self.assertEqual(str(raised.exception), "another model replied")
+        self.assertFalse((self.saved / "c1-1.json").exists())
+
+    def test_39_nothing_is_saved_into_runs_of_other_code(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.full(model=Dies(self.cached))
+        path = self.saved / "made-of.json"
+        path.write_text(json.dumps(json.loads(path.read_text(encoding="utf-8")) | {"code": "another"}), encoding="utf-8")
+        with self.assertRaisesRegex(Broken, "made of something else: code"):
+            self.full()
+        self.assertFalse((self.saved / "c1-1.json").exists())
+
+    def test_39_a_lower_cap_lowers_what_may_be_projected(self):
+        # What is paid by the smoke test and the practice, and all scored runs at the price of the practice run. That and half a dollar
+        # has to fit under the cap.
+        least = self.money.spent + json.loads((self.practice / "p1-1.json").read_text(encoding="utf-8"))["cost"] * gates.SCORED + 500_000
+        for cap, passes in ((least - 1, False), (least, True)):
+            with self.subTest(cap=cap):
+                shutil.rmtree(self.smoke)
+                shutil.rmtree(self.practice)
+                self.money = ledger.Ledger.create(self.folder / f"low-{cap}", cap)
+                self.addCleanup(self.money.close)
+                # A new cache, so that the runs cost what they cost before.
+                self.cached = standins.Cached(Reads())
+                self.play(self.smoke, "s1")
+                self.play(self.practice, "p1")
+                if passes:
+                    self.full()
+                else:
+                    self.refused(f"more than {(cap - 500_000) / 1_000_000:.2f}")
 
     def test_39_the_process_ends_and_says_why_in_one_sentence(self):
         code = (
