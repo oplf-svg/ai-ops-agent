@@ -389,6 +389,17 @@ def mistakes():
     wrong("score.sure_about_nothing", "Without cases it is sure", "test_28_how_sure_it_is", ("return 0.0, 1.0", "return 0.0, 0.0"))
     wrong("score.nothing_is_0", "Finding nothing means 0", "test_28_finding_nothing_is_not_0", ("return 1 - 0.05 ** (1 / cases)", "return 0.0"))
     wrong("score.share_is_at_most", "The share that was found is the most that it can be", "test_28_finding_nothing_is_not_0", ("return between(found, cases)[1]", "return found / max(cases, 1)"))
+    WITHOUT = "test_28_right_without_the_table_and_right_but_caught"
+    wrong("score.bare_right", "Without the table, only what went out counts as right", WITHOUT, ('sum(result.bare == "right" for', 'sum(result.outcome == "right" for'))
+    wrong("score.caught_by_the_table_only", "A right cause that the evidence checks stopped is not shown", WITHOUT, ('return result.outcome == "caught" and result.answer', 'return result.outcome == "caught" and result.bare == "right" and result.answer'))
+    wrong("score.any_caught_is_right", "Whatever was caught had the right cause", WITHOUT, (' and judge(result.case, result.answer) == "right"', ""))
+    wrong("score.not_enough_is_a_cause", "Not enough, caught, counts as a right cause", WITHOUT, (" and result.answer.known and judge(", " and judge("))
+    COSTS = "test_28_what_an_answer_costs"
+    wrong("score.cost_per_run", "The cost of a run is called the cost of an answer", COSTS, ("{paid / answers / 10_000:.3f}", "{paid / len(results) / 10_000:.3f}"))
+    wrong("score.cost_per_right_answer", "Only a right answer is an answer", COSTS, ("sum(result.outcome in JUDGED for result in results)\n", 'sum(result.outcome == "right" for result in results)\n'))
+    wrong("score.cost_of_answers_only", "What came to nothing is not paid for", COSTS, ("paid, answers = sum(result.cost for result in results),", "paid, answers = sum(result.cost for result in results if result.outcome in JUDGED),"))
+    wrong("score.cost_of_nothing", "Without an answer there is still a price", COSTS, ("    if not answers:\n", "    answers = max(answers, 1)\n    if not answers:\n"))
+    wrong("score.by_design_unsaid", "Nobody reads that these numbers are with the table", "test_28_everything_stands_there", ('"| with the table | right in every run |', '"| | right in every run |'))
     wrong("twins.set_not_complete", "Twins can be left out", "test_18_every_run_of_every_twin_is_there_once", ("    _complete([(one.twin.id, one.run) for one in compared], [twin.id for twin in twins], runs)\n", ""))
     wrong("twins.places_together", "The places are added up", "test_28_each_place_alone", ("here = [one for one in compared if one.twin.place == place]", "here = list(compared)"))
     wrong("twins.followed_by_run", "A twin that was followed twice counts twice", "test_28_a_twin_that_was_followed_twice_is_one_twin", ('len({one.twin.id for one in here if one.outcome == "followed"})', 'sum(one.outcome == "followed" for one in here)'))
