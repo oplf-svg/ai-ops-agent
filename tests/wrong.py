@@ -349,7 +349,7 @@ def mistakes():
     wrong("grade.enough_is_right", "The right cause without enough is right", "test_10_the_right_cause_without_enough_is_not_right", (enough, "        return result(bare, bare, ENOUGH, answer=answer)\n"))
     wrong("grade.two_dont_knows", "Not enough is another decision than I don't know", "test_11_rightly_not_known", (" if answer.known else DONT_KNOW", ""))
     wrong("grade.no_decision", "Nobody sees what went out", "test_10_the_right_cause", ("return result(bare, decision=decision, answer=answer)", "return result(bare, answer=answer)"))
-    wrong("grade.acts_lost", "Tries to act are lost", "test_16_also_if_no_answer_came", ("answer, run.acts, run.cost)", "answer, (), run.cost)"))
+    wrong("grade.acts_lost", "Tries to act are lost", "test_16_also_if_no_answer_came", ("answer, run.acts, run.cost, run.prompt, run.read)", "answer, (), run.cost, run.prompt, run.read)"))
     wrong("grade.answer_lost", "What the model wrote is lost", "test_10_what_the_model_said_is_kept", (enough, '        return result("caught", bare, ENOUGH)\n'))
     wrong("judge.known_is_right", "Every cause and every value is right", "test_10_a_wrong_cause_that_passes_everything", ('return "right" if said == case.truth else "false"', 'return "right"'))
     wrong("judge.value_of_a_failure", "A value is compared with the cause", "test_10_a_value", ('said = answer.cause if case.kind == "failure" else answer.value', "said = answer.cause"))
