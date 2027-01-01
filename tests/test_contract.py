@@ -23,12 +23,15 @@ class Page(unittest.TestCase):
         tests = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "tests").glob("test_*.py"))
         rows = {int(number) for number in re.findall(r"^\| (\d+) \|", PAGE, re.MULTILINE)}
         self.assertEqual(rows, {int(number) for number in re.findall(r"def test_(\d\d)_", tests)})
-        # What is not built yet has a star and no test.
-        self.assertEqual(sorted(rows), [*range(1, 40), 41, 42])
+        # No row is left out, and none stands there with a star, as one that is not built.
+        self.assertEqual(sorted(rows), list(range(1, 43)))
+        self.assertNotRegex(PAGE, r"(?m)^\| \d+\* \|")
+        self.assertNotIn("comes later", PAGE)
 
-    def test_what_is_built_does_not_stand_as_not_built(self):
-        later = PAGE.split("| | **Not built yet** | |\n")[1].split("\n\n")[0].split("\n")
-        self.assertEqual([line[:20] for line in later if not re.match(r"\| \d+\* \|", line)], [])
+    def test_what_the_wall_against_planted_text_does_not_cover_is_said(self):
+        row = re.search(r"^\| 40 \|.*$", PAGE, re.MULTILINE)[0]
+        self.assertIn("For a twin that is a copy", row)
+        self.assertIn("A real body that reaches the platform also changes `length`", row)
 
     def test_what_the_money_stop_cannot_do_is_said(self):
         text = " ".join(PAGE.split())
@@ -51,9 +54,8 @@ class Page(unittest.TestCase):
 
 class FirstPage(unittest.TestCase):
     def test_the_first_page_says_the_same(self):
-        rows, later = re.findall(r"^\| \d+ \|", PAGE, re.MULTILINE), re.findall(r"^\| \d+\* \|", PAGE, re.MULTILINE)
-        self.assertIn(f"{len(rows)} things that can happen, and what must be true afterwards. One more comes later", README)
-        self.assertEqual(len(later), 1)
+        rows = re.findall(r"^\| \d+ \|", PAGE, re.MULTILINE)
+        self.assertIn(f"{len(rows)} things that can happen, and what must be true afterwards |", README)
 
     def test_the_links_of_the_first_page_lead_somewhere(self):
         links = re.findall(r"\]\(([a-z][^):]*)\)", README)

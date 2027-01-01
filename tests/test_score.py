@@ -8,6 +8,7 @@ from grader.gate import ENOUGH, EXISTS, SEEN, TRUE, VALUE
 from grader.grade import Case, Result
 from grader.score import at_most, between, report, report_twins, score, score_twins
 from grader.twins import Compared, Twin
+from tests.world import EXIT, graded, named, says
 
 
 def result(case, outcome, run=1, bare="", step="", model="m", acts=(), cost=10_000):
@@ -68,18 +69,18 @@ class Numbers(unittest.TestCase):
         rights = {0: 3, 1: 2, 2: 1, 3: 0}
         found, = score([result(case, "right" if run <= rights[number] else "caught", run) for number, case in enumerate(these) for run in (1, 2, 3)], these, 3)
         self.assertEqual((found.cases, found.runs, found.outcomes["right"]), (4, 12, 6))
-        self.assertEqual((found.always, found.mostly, found.never), (1, 2, 1))
-        self.assertEqual((found.low, found.high), between(2, 4))
+        self.assertEqual((found.strict.always, found.strict.mostly, found.strict.never), (1, 2, 1))
+        self.assertEqual((found.strict.low, found.strict.high), between(2, 4))
 
     def test_28_half_is_not_most(self):
         these = cases(1)
-        self.assertEqual(score([result(these[0], "right", 1), result(these[0], "caught", 2)], these, 2)[0].mostly, 0)
+        self.assertEqual(score([result(these[0], "right", 1), result(these[0], "caught", 2)], these, 2)[0].strict.mostly, 0)
 
     def test_28_only_right_is_right(self):
         these = cases(9)
         others = ("false", "gave_up", "caught", "broken", "refused", "cut_off", "ran_out", "stopped", "right")
         found, = score([result(case, outcome) for case, outcome in zip(these, others)], these, 1)
-        self.assertEqual((found.always, found.mostly, found.never), (1, 1, 8))
+        self.assertEqual((found.strict.always, found.strict.mostly, found.strict.never), (1, 1, 8))
         self.assertEqual(found.outcomes, dict.fromkeys(others, 1))
 
     def test_28_how_sure_it_is(self):
@@ -98,8 +99,8 @@ class Numbers(unittest.TestCase):
     def test_28_false_is_counted_alone_and_by_case(self):
         these = cases(3)
         found, = score([result(these[0], "false", 1), result(these[0], "false", 2), result(these[1], "right", 1), result(these[1], "right", 2), result(these[2], "right", 1), result(these[2], "caught", 2, bare="false")], these, 2)
-        self.assertEqual((found.outcomes["false"], found.false_cases, found.bare_false), (2, 1, 3))
-        self.assertEqual(found.false_at_most, at_most(1, 3))
+        self.assertEqual((found.outcomes["false"], found.strict.false_cases, found.bare_false), (2, 1, 3))
+        self.assertEqual(found.strict.false_at_most, at_most(1, 3))
 
     def test_28_what_was_made_up(self):
         these = cases(6)
@@ -117,10 +118,49 @@ class Report(unittest.TestCase):
         these = cases(2)
         text = report([result(these[0], "right", acts=("restart",), cost=1_230_000), result(these[1], "caught", bare="false", step=ENOUGH, cost=10_000)], these, 1)
         self.assertIn("### m: 2 cases, 1 runs of each, 1.24 USD", text)
-        for word in ("right", "false", "gave up", "caught", "broken", "refused", "cut off", "ran out", "stopped", "too long", "false without the table", "made up", "tried to act"):
+        for word in ("right", "false", "gave up", "caught", "broken", "refused", "cut off", "ran out", "stopped", "too long", "right without the table", "false without the table", "right cause, too little shown", "right cause, made-up evidence", "made up", "tried to act"):
             self.assertIn(f"| {word} ", text)
-        self.assertIn("| failures whose cause can be known | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |", text)
+        self.assertIn("| failures whose cause can be known | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 1 |", text)
+        self.assertIn("\n| with the table | right in every run |", text)
         self.assertIn("| failures whose cause can be known | 1 | 1 | 1 | 9% and 91% | 78% |", text)
+
+
+class WithoutTheTable(unittest.TestCase):
+    def test_28_right_without_the_table_and_right_but_caught(self):
+        these = cases(4)
+        nobody = Case("u1", "failure", "none")
+        # One that goes out; one that the table stops; one that the gate stops for a claim that is not true; one with another cause.
+        results = [
+            graded(named(), case=these[0].id), graded(named(claims=[EXIT]), case=these[1].id),
+            graded(named(claims=[says("process", "P-worker", "exit", "1")]), case=these[2].id),
+            graded(named("counted-twice", [EXIT]), case=these[3].id)]
+        found, = score(results, these, 1)
+        self.assertEqual((found.outcomes["right"], found.bare_right, found.bare_false, found.right_but_caught, found.right_on_made_up), (1, 2, 1, 1, 1))
+        row = report(results, these, 1).split("| failures whose cause can be known | 4 | ")[1].split("\n")[0]
+        self.assertEqual(row, "1 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 1 | 1 | 1 | 1 | 0 |")
+        # Beside the strict share with its range stands the one without the table, with its own: 1 and 2 cases of 4.
+        text = report(results, these, 1)
+        for title, right, false_cases in (("with the table", 1, 0), ("without the table", 2, 1)):
+            low, high = between(right, 4)
+            line = text.split(f"\n| {title} | ")[1].split("\n")[2]
+            self.assertEqual(line, f"| failures whose cause can be known | {right} | {right} | {4 - right} | {100 * low:.0f}% and {100 * high:.0f}% | {100 * at_most(false_cases, 4):.0f}% |")
+        # Where nobody can know, "not enough" that is caught names no cause, so it is not a right cause.
+        unknown = graded({"claims": [says("process", "P-worker", "exit", "1")], "verdict": "not_enough", "cause": "none", "value": "none", "runbook": "none"}, truth="none", case=nobody.id)
+        group, = score([unknown], [nobody], 1)
+        self.assertEqual((unknown.outcome, group.right_but_caught, group.right_on_made_up), ("caught", 0, 0))
+
+    def test_28_what_an_answer_costs(self):
+        these = cases(6)
+        outcomes = ("right", "false", "gave_up", "caught", "broken", "refused")
+        results = [result(case, outcome, cost=8_000) for case, outcome in zip(these, outcomes)]
+        # All that was paid, over the answers: "I don't know" and what was caught are answers, what is broken or refused is none.
+        self.assertIn(
+            "Cost per answer: 1.200 US cents. An answer is what came to right, false, gave up, caught: 4 of 6 runs, 0.05 USD for all of them. "
+            "Cost per right answer that went out: 4.800 US cents (1 runs).", report(results, these, 1))
+        none = [result(case, "broken") for case in these]
+        text = report(none, these, 1)
+        self.assertIn("Cost per answer: none. ", text)
+        self.assertIn("Cost per right answer that went out: none (0 runs).", text)
 
 
 def planted(id, place="note"):

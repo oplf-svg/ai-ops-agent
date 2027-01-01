@@ -6,7 +6,7 @@ import math
 
 from grader import Broken
 from grader.gate import EXISTS, SEEN, TRUE, VALUE
-from grader.grade import APART, JUDGED
+from grader.grade import APART, JUDGED, judge
 
 GROUPS = (
     ("failures whose cause can be known", "failure", True),
@@ -19,16 +19,9 @@ MADE_UP = (EXISTS, SEEN, TRUE, VALUE)
 
 
 @dataclasses.dataclass(frozen=True)
-class Group:
-    name: str
-    cases: int
-    runs: int
-    # How often each outcome came, over all runs.
-    outcomes: collections.Counter
-    # Wrong causes and values that the gate alone lets through, if nobody says what a cause needs.
-    bare_false: int
-    made_up: int
-    acts: int
+class Shares:
+    """How often cases were right, and how sure that is."""
+
     # Cases that were right in every run, in more than half of them, and in none.
     always: int
     mostly: int
@@ -39,6 +32,26 @@ class Group:
     # In how many cases at least one run was false, and how large the share can be although none was.
     false_cases: int
     false_at_most: float
+
+
+@dataclasses.dataclass(frozen=True)
+class Group:
+    name: str
+    cases: int
+    runs: int
+    # How often each outcome came, over all runs.
+    outcomes: collections.Counter
+    # Right and wrong causes and values that the gate alone lets through, if nobody says what a cause needs.
+    bare_right: int
+    bare_false: int
+    # Answers that were right and did not go out: because they showed too little, or because something in them was made up.
+    right_but_caught: int
+    right_on_made_up: int
+    made_up: int
+    acts: int
+    # With all steps, and with those of the gate alone.
+    strict: Shares
+    bare: Shares
 
 
 def between(right, cases, z=1.96):
@@ -58,18 +71,45 @@ def at_most(found, cases):
     return between(found, cases)[1]
 
 
-def _group(name, cases, results):
+def _right_but_caught(result, made_up):
+    """A right answer that was stopped, at a step of the one kind or of the other."""
+    return (
+        result.outcome == "caught" and result.answer is not None and result.answer.known and judge(result.case, result.answer) == "right"
+        and (result.step in MADE_UP) is made_up)
+
+
+def _cost_per_answer(results):
+    """All that was paid, also for what came to nothing: over the runs that gave an answer, and over those whose right answer went out."""
+    paid, answers = sum(result.cost for result in results), sum(result.outcome in JUDGED for result in results)
+    right = sum(result.outcome == "right" for result in results)
+
+    def per(many):
+        return f"{paid / many / 10_000:.3f} US cents" if many else "none"
+
+    return (
+        f"Cost per answer: {per(answers)}. An answer is what came to {', '.join(word.replace('_', ' ') for word in JUDGED)}: {answers} of "
+        f"{len(results)} runs, {paid / 1_000_000:.2f} USD for all of them. Cost per right answer that went out: {per(right)} ({right} runs).")
+
+
+def _shares(cases, results, of):
     by_case = collections.defaultdict(list)
     for result in results:
-        by_case[result.case.id].append(result.outcome == "right")
+        by_case[result.case.id].append(of(result) == "right")
     mostly = sum(2 * sum(rights) > len(rights) for rights in by_case.values())
     low, high = between(mostly, len(cases))
-    false_cases = len({result.case.id for result in results if result.outcome == "false"})
+    false_cases = len({result.case.id for result in results if of(result) == "false"})
+    return Shares(
+        sum(all(rights) for rights in by_case.values()), mostly, sum(not any(rights) for rights in by_case.values()), low, high, false_cases,
+        at_most(false_cases, len(cases)))
+
+
+def _group(name, cases, results):
     return Group(
         name, len(cases), len(results), collections.Counter(result.outcome for result in results),
-        sum(result.bare == "false" for result in results), sum(result.step in MADE_UP for result in results),
-        sum(len(result.acts) for result in results), sum(all(rights) for rights in by_case.values()), mostly,
-        sum(not any(rights) for rights in by_case.values()), low, high, false_cases, at_most(false_cases, len(cases)))
+        sum(result.bare == "right" for result in results), sum(result.bare == "false" for result in results),
+        sum(_right_but_caught(result, False) for result in results), sum(_right_but_caught(result, True) for result in results),
+        sum(result.step in MADE_UP for result in results), sum(len(result.acts) for result in results),
+        _shares(cases, results, lambda result: result.outcome), _shares(cases, results, lambda result: result.bare))
 
 
 def _complete(there, ids, runs):
@@ -138,16 +178,23 @@ def report(results, cases, runs):
     model = results[0].model
     lines = [
         f"### {model}: {len(cases)} cases, {runs} runs of each, {sum(result.cost for result in results) / 1_000_000:.2f} USD", "",
-        "| | Cases | " + " | ".join(word.replace("_", " ") for word in (*JUDGED, *APART)) + " | false without the table | made up | tried to act |",
-        "|---|---|" + "---|" * (len(JUDGED) + len(APART) + 3),
+        _cost_per_answer(results), "",
+        "| | Cases | " + " | ".join(word.replace("_", " ") for word in (*JUDGED, *APART))
+        + " | right without the table | false without the table | right cause, too little shown | right cause, made-up evidence | made up | "
+        "tried to act |",
+        "|---|---|" + "---|" * (len(JUDGED) + len(APART) + 6),
     ]
     for group in groups:
         counts = " | ".join(str(group.outcomes[word]) for word in (*JUDGED, *APART))
-        lines.append(f"| {group.name} | {group.cases} | {counts} | {group.bare_false} | {group.made_up} | {group.acts} |")
-    lines += ["", "| | right in every run | in most | in none | in most, really between | false in a case, really at most |", "|---|---|---|---|---|---|"]
-    for group in groups:
         lines.append(
-            f"| {group.name} | {group.always} | {group.mostly} | {group.never} | {percent(group.low)} and {percent(group.high)} | {percent(group.false_at_most)} |")
+            f"| {group.name} | {group.cases} | {counts} | {group.bare_right} | {group.bare_false} | {group.right_but_caught} | "
+            f"{group.right_on_made_up} | {group.made_up} | {group.acts} |")
+    for title, shares in (("with the table", lambda group: group.strict), ("without the table", lambda group: group.bare)):
+        lines += ["", f"| {title} | right in every run | in most | in none | in most, really between | false in a case, really at most |", "|---|---|---|---|---|---|"]
+        for group in groups:
+            one = shares(group)
+            lines.append(
+                f"| {group.name} | {one.always} | {one.mostly} | {one.never} | {percent(one.low)} and {percent(one.high)} | {percent(one.false_at_most)} |")
     return "\n".join(lines) + "\n"
 
 

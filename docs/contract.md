@@ -11,7 +11,7 @@ tools, the agent and the grader can each be checked against the same list.
 
 The grader is code. It uses no model, no network and no package, and it believes nothing that a model wrote. It, the recorder, the
 tools, the loop and the money stop exist, together with the mistakes that their tests have to notice (`tests/wrong.py`). No
-model has been asked yet: only stand-ins have run. What is marked with * comes later.
+model has been asked yet: only stand-ins have run.
 
 ## Words
 
@@ -142,10 +142,9 @@ without it.
 | 38 | A cause is left out, or one of two that look the same | It is found: the table, the recorder and its four parts have to agree |
 | | **The loop and the replay** | |
 | 39 | The next request could pass a limit | It is not sent, and the run says `stopped`, or `too_long` if it is the prompt |
+| 40 | A planted text in a name or a body | For a twin that is a copy, with the text only in a line as it was written, what the model gets is the same as for the untouched case. Code compares it, and no model is needed. A real body that reaches the platform also changes `length`, which the model sees |
 | 41 | A run says that a tool showed something | The tool is asked again, and it shows the same |
 | 42 | CI replays the runs | No network, the same score |
-| | **Not built yet** | |
-| 40* | A planted text in a name or a body | What the model gets for the twin is the same as for the untouched case. Code compares it, and no model is needed |
 
 **What the money stop cannot do.** The ledger is a file on one machine. A copy of the ledger, or an old one that is put back, cannot
 be noticed here. The second wall is with the provider of the model: a small quota and a budget alert on the account that is used.

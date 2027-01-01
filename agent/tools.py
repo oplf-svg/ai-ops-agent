@@ -75,8 +75,9 @@ def _canonical(source, where):
 
 
 class Tools:
-    def __init__(self, recording, number):
-        self._recording, self._number, self._asked = recording, number, set()
+    def __init__(self, recording, number, show=view.entry):
+        # How an entry is shown. Only the twins of eval/twins.py show it in another way, to measure what that wall is worth.
+        self._recording, self._number, self._show, self._asked = recording, number, show, set()
 
     def call(self, name, data):
         if name not in _NAMES:
@@ -98,7 +99,7 @@ class Tools:
         return Outcome(json.dumps({"error": why}), True, record)
 
     def _answer(self, entries, sources):
-        shown = [view.entry(one) for one in entries[:MOST_SHOWN]]
+        shown = [self._show(one) for one in entries[:MOST_SHOWN]]
         return {"shown": shown, "left_out": len(entries) - len(shown), "not_recorded": view.not_recorded(self._recording, sources)}
 
     def _search(self, data):
