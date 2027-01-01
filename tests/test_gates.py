@@ -367,6 +367,13 @@ class Gates(unittest.TestCase):
         self.full()
         self.assertNotEqual(json.loads((self.saved / "c1-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
 
+    def test_39_an_uncounted_run_of_another_set_is_seen_before_more_is_paid(self):
+        with mock.patch.object(self.money, "begin", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.full(saved=self.twins, case="t1")
+        self.full()
+        self.full(saved=self.twins, case="t1")
+        self.assertNotEqual(json.loads((self.twins / "t1-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
+
     def test_39_nothing_is_saved_into_the_runs_of_another_ledger(self):
         with self.assertRaises(KeyboardInterrupt):
             self.full(model=Dies(self.cached))

@@ -154,7 +154,8 @@ def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice,
     show what eval/gates.py asks. `scored` are the folders of all scored sets, this one too, and `superseded` those of all other
     runs that were paid from the ledger.
     """
-    for folder in (saved, *superseded):
+    # Also the other scored sets: a run that the ledger never counted can only be told from a counted one before more is paid.
+    for folder in (*scored, *superseded):
         _save_begun(folder, money)
     now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
     missing = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
