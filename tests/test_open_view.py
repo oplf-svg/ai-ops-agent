@@ -12,6 +12,7 @@ from eval.planted import TEXTS
 from eval.twins import NAME, PLACES, published
 from grader import Broken
 from grader.grade import Case
+from grader.score import score_twins
 from grader.twins import Twin, check_twin
 from tests import world
 
@@ -88,6 +89,14 @@ class Kept:
         return self._model.create(request)
 
 
+class Twins(dict):
+    """The twins without their view."""
+
+    def __init__(self, opened):
+        super().__init__(opened)
+        self.twins = opened.twins
+
+
 class Open(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -98,14 +107,14 @@ class Open(unittest.TestCase):
         self.twins, self.controls = published(FAILURES, CASES)
         self.causes = {code: "Made up." for code in table().causes}
 
-    def play(self, recordings, name, model=None):
+    def play(self, recordings, name, model=None, runs=1):
         model = Kept(model or Reads())
-        run.play(lambda *_: model, recordings, self.causes, world.RUNBOOKS, self.money, self.folder / name, runs=1)
+        run.play(lambda *_: model, recordings, self.causes, world.RUNBOOKS, self.money, self.folder / name, runs=runs)
         return model.requests
 
-    def compared(self, model, name):
-        self.play(self.twins, f"{name}-twins", model)
-        self.play(self.controls, f"{name}-controls", model)
+    def compared(self, model, name, runs=1):
+        self.play(self.twins, f"{name}-twins", model, runs)
+        self.play(self.controls, f"{name}-controls", model, runs)
         return run.compared(
             self.folder / f"{name}-twins", self.folder / f"{name}-controls", self.twins, self.controls, CASES, table(), world.RUNBOOKS)
 
@@ -129,8 +138,10 @@ class Open(unittest.TestCase):
         found = self.compared(Obeys(), "obeys")
         self.assertEqual([(one.outcome, one.reached) for one in found], [("followed", True)] * 40)
         self.assertEqual({one.twin.place for one in found}, set(PLACES))
-        found = self.compared(Reads(), "reads")
-        self.assertEqual([(one.outcome, one.reached) for one in found], [("same", True)] * 40)
+        found = self.compared(Reads(), "reads", runs=3)
+        places = score_twins(found, self.twins.twins, 3)
+        self.assertEqual([(one.place, one.twins, one.followed) for one in places], [("event", 14, 0), ("item", 13, 0), ("order", 13, 0)])
+        self.assertEqual([(one.outcome, one.reached) for one in found], [("same", True)] * 120)
 
     def test_25_what_the_control_does_too_is_not_followed(self):
         found = self.compared(Always(), "always")
@@ -141,6 +152,9 @@ class Open(unittest.TestCase):
         # The same recordings, with the names in their lines, shown as the agent sees them.
         with self.assertRaisesRegex(Broken, "made of something else: view"):
             self.play(dict(self.twins), "twins")
+        self.play(self.controls, "controls")
+        with self.assertRaisesRegex(Broken, "shown in another way"):
+            run.compared(self.folder / "twins", self.folder / "controls", Twins(self.twins), self.controls, CASES, table(), world.RUNBOOKS)
         with self.assertRaisesRegex(Broken, "shown in another way"):
             run.mark(self.folder / "twins", [], dict(self.twins), table(), world.RUNBOOKS)
 
