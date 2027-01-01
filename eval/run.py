@@ -122,11 +122,13 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 raise Broken(f"{MOST_ERRORS} errors in a row")
 
 
-def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice, runs=RUNS):
-    """The run that is scored. It starts only if the saved runs of the smoke test and of the practice show what eval/gates.py asks."""
-    left = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
+def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice, scored, runs=RUNS):
+    """One set of the scored runs: failures, twins or controls. It starts only if the saved runs of the smoke test and of the practice
+    show what eval/gates.py asks. `scored` are the folders of all scored sets, this one too.
+    """
+    missing = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
     now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
-    gates.check(now, money, smoke, practice, left)
+    gates.check(now, money, smoke, practice, saved, scored, missing)
     play(model_for, recordings, causes, runbooks, money, saved, runs)
 
 

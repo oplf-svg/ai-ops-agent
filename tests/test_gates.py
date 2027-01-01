@@ -37,16 +37,19 @@ class Gates(unittest.TestCase):
         self.addCleanup(self.money.close)
         self.cached = standins.Cached(Reads())
         self.smoke, self.practice, self.saved = (self.folder / name for name in ("smoke", "practice", "scored"))
+        # A second scored set, not begun.
+        self.twins = self.folder / "twins"
         for record, case in ((self.smoke, "s1"), (self.practice, "p1")):
             self.play(record, case)
 
     def play(self, folder, case, model=None, money=None):
         run.play(lambda *_: model or self.cached, {case: world.recording()}, CAUSES, world.RUNBOOKS, money or self.money, folder, runs=1)
 
-    def full(self, model=None, runs=2):
+    def full(self, model=None, runs=2, saved=None, case="c1", scored=None):
+        saved = saved or self.saved
         run.full(
-            lambda *_: model or self.cached, {"c1": world.recording()}, CAUSES, world.RUNBOOKS, self.money, self.saved, self.smoke,
-            self.practice, runs)
+            lambda *_: model or self.cached, {case: world.recording()}, CAUSES, world.RUNBOOKS, self.money, saved, self.smoke,
+            self.practice, [self.saved, self.twins] if scored is None else scored, runs)
 
     def refused(self, why, **more):
         asked = self.money.asked
@@ -65,6 +68,16 @@ class Gates(unittest.TestCase):
     def test_39_with_all_shown_the_full_run_is_played(self):
         self.full()
         self.assertEqual(len(list(self.saved.glob("c1-*.json"))), 2)
+
+    def test_39_with_all_shown_the_full_run_is_played_again(self):
+        # With all runs of the set made, none is missing, also when only they are left of all scored runs.
+        self.full(runs=2)
+        self.twins.mkdir()
+        self.twins.joinpath("made-of.json").write_text((self.saved / "made-of.json").read_text(encoding="utf-8"), encoding="utf-8")
+        one = (self.saved / "c1-1.json").read_text(encoding="utf-8")
+        for number in range(1, gates.SCORED - 1):
+            (self.twins / f"t{number}-1.json").write_text(one, encoding="utf-8")
+        self.full(runs=2)
 
     def test_39_the_first_request_of_a_run_is_counted(self):
         data = json.loads((self.smoke / "s1-1.json").read_text(encoding="utf-8"))
@@ -122,7 +135,7 @@ class Gates(unittest.TestCase):
             with self.subTest(name=name):
                 text = next(folder.glob("?1-1.json")).read_text(encoding="utf-8")
                 self.change(folder, prompt=100_000, read=49_999, first=1_000)
-                self.refused(f"a run of the {name} read only 49% of its prompt tokens")
+                self.refused(f"the runs of the {name} that can tell read only 49% of their prompt tokens")
                 self.change(folder, read=50_000)
                 gates._read_enough(gates._record(folder, name, self.now(), self.money), name)
                 next(folder.glob("?1-1.json")).write_text(text, encoding="utf-8")
@@ -133,7 +146,10 @@ class Gates(unittest.TestCase):
     def test_39_a_smoke_test_without_a_cache(self):
         self.smoke = self.folder / "uncached"
         self.play(self.smoke, "s2", model=Reads())
-        self.refused("smoke test read only 0%")
+        self.refused("smoke test that can tell read only 0%")
+        # Only the prompt with the causes and tools is read: six replies, each reading as much as the first request has.
+        self.change(self.smoke, prompt=100_000, first=5_000, read=30_000)
+        self.refused("smoke test that can tell read only 30%")
 
     def test_39_a_run_that_cannot_tell_does_not_count(self):
         # Six replies, and the first request is a fifteenth of all: the prompt alone would be 40% of it.
@@ -152,32 +168,63 @@ class Gates(unittest.TestCase):
         self.change(self.smoke, cost=gates.MOST_BY_SMOKE // gates.PLANNED)
         self.full()
 
-    def test_39_the_dearest_of_several_runs_counts(self):
-        for folder, case, most in ((self.smoke, "s2", gates.MOST_BY_SMOKE // gates.PLANNED), (self.practice, "p2", gates.MOST_PROJECTED // 2)):
-            with self.subTest(case=case):
-                path = folder / f"{case[0]}1-1.json"
-                cheap = path.read_text(encoding="utf-8")
-                (folder / f"{case}-1.json").write_text(json.dumps(json.loads(cheap) | {"cost": most + 1}), encoding="utf-8")
-                self.refused("USD")
-                (folder / f"{case}-1.json").unlink()
+    def also(self, folder, case, **values):
+        """One more run in a record, made of the one that is there."""
+        data = json.loads((folder / f"{case[0]}1-1.json").read_text(encoding="utf-8"))
+        data["tokens"] |= {name: value for name, value in values.items() if name not in ("cost", "replies")}
+        data["cost"] = values.get("cost", data["cost"])
+        if "replies" in values:
+            data["models_said"] = data["models_said"][:values["replies"]]
+        (folder / f"{case}-1.json").write_text(json.dumps(data), encoding="utf-8")
 
-    def test_39_what_would_be_paid_at_the_end(self):
-        # Two runs are left, at the price of the dearest run of the practice, on top of what was paid.
-        room = gates.MOST_PROJECTED - self.money.spent
-        self.change(self.practice, cost=room // 2 + 1)
-        self.refused("with the 2 runs that are left")
-        self.change(self.practice, cost=room // 2)
+    def test_39_the_runs_that_can_tell_are_counted_together(self):
+        # A run of three requests can read a third although the history is read. Beside others that read more it does not stop.
+        self.change(self.practice, prompt=44_000, first=2_000, read=35_000)
+        self.also(self.practice, "p2", prompt=44_000, first=4_000, read=14_000, replies=3)
         self.full()
 
-    def test_39_only_the_runs_that_are_left_are_projected(self):
-        self.full(runs=1)
-        self.change(self.practice, cost=gates.MOST_PROJECTED - self.money.spent)
-        self.full(runs=2)
+    def test_39_a_run_that_cannot_tell_does_not_lift_the_others(self):
+        self.change(self.practice, prompt=100_000, first=1_000, read=49_000)
+        self.also(self.practice, "p2", prompt=100_000, first=20_000, read=100_000)
+        self.refused("practice that can tell read only 49%")
+
+    def test_39_what_would_be_paid_at_the_end(self):
+        # All scored runs are left, also those of the sets that are not begun, at the price of the dearest run of the practice.
+        room = gates.MOST_PROJECTED - self.money.spent
+        self.change(self.practice, cost=room // gates.SCORED + 1)
+        self.refused("with the 360 scored runs that are left")
+        self.change(self.practice, cost=room // gates.SCORED)
+        self.full()
+
+    def test_39_runs_made_in_any_scored_set_are_not_projected(self):
+        self.full(saved=self.twins, case="t1")
+        room = gates.MOST_PROJECTED - self.money.spent
+        self.change(self.practice, cost=room // (gates.SCORED - 2) + 1)
+        self.refused("with the 358 scored runs that are left")
+        self.change(self.practice, cost=room // (gates.SCORED - 2))
+        # The same folder named twice is one folder.
+        self.full(scored=[self.saved, self.twins, self.folder / "." / "twins"])
+
+    def test_39_the_folders_of_the_scored_runs(self):
+        self.refused("not among those of the scored runs", scored=[self.twins])
+        self.refused("is counted as a scored run", scored=[self.saved, self.practice])
+        self.refused("this set has 361 runs to make", runs=361)
+        # What stands in a folder of scored runs has to be runs of the same kind.
+        self.twins.mkdir()
+        (self.twins / "t1-1.json").write_text("{}", encoding="utf-8")
+        self.refused("no record of the scored runs that can be read")
+
+    def test_39_the_dearest_of_several_runs_counts(self):
+        for folder, case, most in ((self.smoke, "s2", gates.MOST_BY_SMOKE // gates.PLANNED), (self.practice, "p2", gates.MOST_PROJECTED // gates.SCORED)):
+            with self.subTest(case=case):
+                self.also(folder, case, cost=most + 1)
+                self.refused("USD")
+                (folder / f"{case}-1.json").unlink()
 
     def test_39_the_process_ends_and_says_why_in_one_sentence(self):
         code = (
             "import pathlib, sys; from eval import gates; "
-            "gates.check({}, None, pathlib.Path(sys.argv[1]) / 'none', pathlib.Path(sys.argv[1]), 1); print('went on')")
+            "folder = pathlib.Path(sys.argv[1]); gates.check({}, None, folder / 'none', folder, folder, [folder], 1); print('went on')")
         done = subprocess.run([sys.executable, "-B", "-c", code, str(self.folder)], cwd=run.ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(
             (done.returncode, done.stdout, done.stderr), (1, "", "The full run does not start: there is no record of the smoke test that can be read.\n"))
