@@ -122,13 +122,23 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 raise Broken(f"{MOST_ERRORS} errors in a row")
 
 
-def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice, scored, runs=RUNS):
+def practise(model_for, recordings, causes, runbooks, money, saved, smoke, superseded=(), runs=RUNS):
+    """The practice. It starts only if the saved runs of the smoke test show what eval/gates.py asks. `superseded` are the folders of
+    all other runs that were paid from the ledger.
+    """
+    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
+    gates.before_practice(now, money, smoke, saved, superseded)
+    play(model_for, recordings, causes, runbooks, money, saved, runs)
+
+
+def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice, scored, runs=RUNS, superseded=()):
     """One set of the scored runs: failures, twins or controls. It starts only if the saved runs of the smoke test and of the practice
-    show what eval/gates.py asks. `scored` are the folders of all scored sets, this one too.
+    show what eval/gates.py asks. `scored` are the folders of all scored sets, this one too, and `superseded` those of all other
+    runs that were paid from the ledger.
     """
     missing = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
     now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
-    gates.check(now, money, smoke, practice, saved, scored, missing)
+    gates.check(now, money, smoke, practice, saved, scored, missing, superseded)
     play(model_for, recordings, causes, runbooks, money, saved, runs)
 
 

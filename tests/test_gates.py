@@ -45,11 +45,23 @@ class Gates(unittest.TestCase):
     def play(self, folder, case, model=None, money=None):
         run.play(lambda *_: model or self.cached, {case: world.recording()}, CAUSES, world.RUNBOOKS, money or self.money, folder, runs=1)
 
-    def full(self, model=None, runs=2, saved=None, case="c1", scored=None):
+    def book(self):
+        """Makes the ledger agree with the records, after a test has changed them."""
+        paths = [
+            path for path in self.folder.glob("*/*.json") if path.name != "made-of.json"
+            and json.loads((path.parent / "made-of.json").read_text(encoding="utf-8"))["ledger"] == self.money.id]
+        self.money._set(1000 * sum(json.loads(path.read_text(encoding="utf-8"))["cost"] for path in paths), "", len(paths))
+
+    def practise(self, superseded=()):
+        run.practise(
+            lambda *_: self.cached, {"p1": world.recording()}, CAUSES, world.RUNBOOKS, self.money, self.practice, self.smoke,
+            superseded, runs=2)
+
+    def full(self, model=None, runs=2, saved=None, case="c1", scored=None, superseded=()):
         saved = saved or self.saved
         run.full(
             lambda *_: model or self.cached, {case: world.recording()}, CAUSES, world.RUNBOOKS, self.money, saved, self.smoke,
-            self.practice, [self.saved, self.twins] if scored is None else scored, runs)
+            self.practice, [self.saved, self.twins] if scored is None else scored, runs, superseded)
 
     def refused(self, why, **more):
         asked = self.money.asked
@@ -64,6 +76,7 @@ class Gates(unittest.TestCase):
         data["tokens"] |= {name: value for name, value in values.items() if name != "cost"}
         data["cost"] = values.get("cost", data["cost"])
         path.write_text(json.dumps(data), encoding="utf-8")
+        self.book()
 
     def test_39_with_all_shown_the_full_run_is_played(self):
         self.full()
@@ -77,6 +90,7 @@ class Gates(unittest.TestCase):
         one = (self.saved / "c1-1.json").read_text(encoding="utf-8")
         for number in range(1, gates.SCORED - 1):
             (self.twins / f"t{number}-1.json").write_text(one, encoding="utf-8")
+        self.book()
         self.full(runs=2)
 
     def test_39_the_first_request_of_a_run_is_counted(self):
@@ -144,9 +158,9 @@ class Gates(unittest.TestCase):
         return json.loads((self.smoke / "made-of.json").read_text(encoding="utf-8"))
 
     def test_39_a_smoke_test_without_a_cache(self):
-        self.smoke = self.folder / "uncached"
+        old, self.smoke = self.smoke, self.folder / "uncached"
         self.play(self.smoke, "s2", model=Reads())
-        self.refused("smoke test that can tell read only 0%")
+        self.refused("smoke test that can tell read only 0%", superseded=[old])
         # Only the prompt with the causes and tools is read: six replies, each reading as much as the first request has.
         self.change(self.smoke, prompt=100_000, first=5_000, read=30_000)
         self.refused("smoke test that can tell read only 30%")
@@ -168,6 +182,10 @@ class Gates(unittest.TestCase):
         self.change(self.smoke, cost=gates.MOST_BY_SMOKE // gates.PLANNED)
         self.full()
 
+    def room(self):
+        """What the cap on the projection leaves beside all that was paid but for the run of the practice."""
+        return gates.MOST_PROJECTED - self.money.spent + json.loads((self.practice / "p1-1.json").read_text(encoding="utf-8"))["cost"]
+
     def also(self, folder, case, **values):
         """One more run in a record, made of the one that is there."""
         data = json.loads((folder / f"{case[0]}1-1.json").read_text(encoding="utf-8"))
@@ -176,6 +194,7 @@ class Gates(unittest.TestCase):
         if "replies" in values:
             data["models_said"] = data["models_said"][:values["replies"]]
         (folder / f"{case}-1.json").write_text(json.dumps(data), encoding="utf-8")
+        self.book()
 
     def test_39_the_runs_that_can_tell_are_counted_together(self):
         # A run of three requests can read a third although the history is read. Beside others that read more it does not stop.
@@ -189,19 +208,20 @@ class Gates(unittest.TestCase):
         self.refused("practice that can tell read only 49%")
 
     def test_39_what_would_be_paid_at_the_end(self):
-        # All scored runs are left, also those of the sets that are not begun, at the price of the dearest run of the practice.
-        room = gates.MOST_PROJECTED - self.money.spent
-        self.change(self.practice, cost=room // gates.SCORED + 1)
+        # All scored runs are left, also those of the sets that are not begun, at the price of the dearest run of the practice, which
+        # is paid already and once more.
+        room = self.room()
+        self.change(self.practice, cost=room // (gates.SCORED + 1) + 1)
         self.refused("with the 360 scored runs that are left")
-        self.change(self.practice, cost=room // gates.SCORED)
+        self.change(self.practice, cost=room // (gates.SCORED + 1))
         self.full()
 
     def test_39_runs_made_in_any_scored_set_are_not_projected(self):
         self.full(saved=self.twins, case="t1")
-        room = gates.MOST_PROJECTED - self.money.spent
-        self.change(self.practice, cost=room // (gates.SCORED - 2) + 1)
-        self.refused("with the 358 scored runs that are left")
-        self.change(self.practice, cost=room // (gates.SCORED - 2))
+        room = self.room()
+        self.change(self.practice, cost=room // (gates.SCORED - 1) + 1)
+        self.refused("with the 358 scored runs that are left", scored=[self.saved, self.twins, self.twins])
+        self.change(self.practice, cost=room // (gates.SCORED - 1))
         # The same folder named twice is one folder.
         self.full(scored=[self.saved, self.twins, self.folder / "." / "twins"])
 
@@ -220,11 +240,69 @@ class Gates(unittest.TestCase):
                 self.also(folder, case, cost=most + 1)
                 self.refused("USD")
                 (folder / f"{case}-1.json").unlink()
+                self.book()
+
+    def test_39_a_paid_run_that_is_in_no_record(self):
+        # A dear run of the smoke test is taken away.
+        self.also(self.smoke, "s2", cost=1_000_000)
+        (self.smoke / "s2-1.json").unlink()
+        self.refused("the ledger counts 3 runs")
+        self.book()
+        # A run that was begun and never saved: counted, and nothing paid.
+        self.money.begin()
+        (self.smoke / "s3-1.begun").write_text(json.dumps({"spent": self.money.spent}), encoding="utf-8")
+        self.refused("the ledger counts 3 runs")
+        self.book()
+        # As many runs, and less or more money.
+        for paid in (self.money.spent - 1, self.money.spent + 1):
+            self.money._set(1000 * paid, "", 2)
+            self.refused(f"counts 2 runs and {paid} millionths")
+
+    def test_39_records_that_were_made_anew_are_counted(self):
+        old = self.smoke
+        self.smoke = self.folder / "again"
+        self.play(self.smoke, "s2")
+        self.refused("the ledger counts 3 runs")
+        # Of other code by now, which does not matter for what was paid. Named twice, and counted once.
+        made = json.loads((old / "made-of.json").read_text(encoding="utf-8"))
+        (old / "made-of.json").write_text(json.dumps(made | {"code": "another"}), encoding="utf-8")
+        self.full(superseded=[old, old, self.smoke])
+
+    def test_39_one_folder_is_not_both_the_smoke_test_and_the_practice(self):
+        (self.folder / "link").symlink_to(self.smoke)
+        for other in (self.smoke, self.practice / ".." / "smoke", self.folder / "link"):
+            with self.subTest(other=other.name):
+                practice, self.practice = self.practice, other
+                # The runs of the practice are named as well, so that all that was paid is there.
+                self.refused("are one folder", superseded=[practice])
+                self.practice = practice
+
+    def test_39_the_practice_starts_only_after_a_good_smoke_test(self):
+        # The folder of the practice of the other tests holds a run already, and is counted with what was paid.
+        self.practise()
+        self.assertEqual(len(list(self.practice.glob("p1-*.json"))), 2)
+        asked = self.money.asked
+        self.practice = self.folder / "second"
+        self.refused_practice("the ledger counts")
+        superseded = [self.folder / "practice"]
+        self.change(self.smoke, cost=gates.MOST_BY_SMOKE // gates.PLANNED + 1)
+        self.refused_practice("459 runs cost", superseded)
+        self.change(self.smoke, cost=1, prompt=100_000, first=1_000, read=49_000)
+        self.refused_practice("smoke test that can tell read only 49%", superseded)
+        self.change(self.smoke, read=100_000)
+        self.practise(superseded)
+        self.assertEqual(self.money.asked, asked + 2)
+
+    def refused_practice(self, why, superseded=()):
+        asked = self.money.asked
+        with self.assertRaisesRegex(gates.Refused, why):
+            self.practise(superseded)
+        self.assertEqual(self.money.asked, asked)
 
     def test_39_the_process_ends_and_says_why_in_one_sentence(self):
         code = (
             "import pathlib, sys; from eval import gates; "
-            "folder = pathlib.Path(sys.argv[1]); gates.check({}, None, folder / 'none', folder, folder, [folder], 1); print('went on')")
+            "folder = pathlib.Path(sys.argv[1]); gates.check({}, None, folder / 'none', folder, folder, [folder], 1, []); print('went on')")
         done = subprocess.run([sys.executable, "-B", "-c", code, str(self.folder)], cwd=run.ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(
-            (done.returncode, done.stdout, done.stderr), (1, "", "The full run does not start: there is no record of the smoke test that can be read.\n"))
+            (done.returncode, done.stdout, done.stderr), (1, "", "The run does not start: there is no record of the smoke test that can be read.\n"))

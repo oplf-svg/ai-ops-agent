@@ -1,7 +1,13 @@
-"""What has to be shown before the full run starts. Read from the runs that were saved of the smoke test and of the practice, and
-from the ledger. If something is not shown, the process ends before anything is asked, so that no run ends half way.
+"""What has to be shown before the practice and before the scored runs start. Read from the runs that were saved, and from the
+ledger. If something is not shown, the process ends before anything is asked, so that no run ends half way.
 
-There is no way round it but to change this file, and then the runs of the smoke test and the practice are of other code.
+Covered: `practise` and `full` in eval/run.py. Not covered: `play` in the same file, which the smoke test is made with and which
+asks whatever is given to it, up to the cap of the ledger; and a scored set with larger recordings than the smoke test had, whose
+runs cost more than it showed. The aim is to stop an honest mistake, not somebody who edits the files.
+
+Every run that the ledger counts has to be in a folder that is named, with its cost. A run that was begun and never saved stops
+both, until the set is played again, which saves it. After a reply that stopped a set, or if another set was paid from the ledger
+before an interrupted run was saved, it stays stopped: then a new ledger, and a new smoke test and practice.
 """
 
 from grader import Broken, madeof, strict
@@ -26,7 +32,7 @@ class Refused(SystemExit):
 
 
 def _no(why):
-    raise Refused(f"The full run does not start: {why}.")
+    raise Refused(f"The run does not start: {why}.")
 
 
 def _run(text, model):
@@ -39,8 +45,8 @@ def _run(text, model):
     return cost, len(replies), tokens["first"], tokens["prompt"], tokens["read"]
 
 
-def _record(folder, name, now, money):
-    """The runs of one folder, if they were made as the full run will be, and paid from its ledger."""
+def _paid(folder, name, money):
+    """What one folder says it was made of, and its runs, if they were paid from this ledger."""
     try:
         made = madeof.read(folder)
         runs = [_run(path.read_text(encoding="utf-8"), made["model"]) for path in sorted(folder.glob("*.json")) if path.name != madeof.NAME]
@@ -48,12 +54,40 @@ def _record(folder, name, now, money):
         _no(f"there is no record of the {name} that can be read")
     if not runs:
         _no(f"the record of the {name} has no run")
+    if made["ledger"] != money.id:
+        _no(f"the {name} was paid from another ledger")
+    return made, runs
+
+
+def _record(folder, name, now, money):
+    """The runs of one folder, if they were also made as the next runs will be."""
+    made, runs = _paid(folder, name, money)
     differ = [key for key in VERSION if made[key] != now[key]]
     if differ:
         _no(f"the {name} was made with another {differ[0]}")
-    if made["ledger"] != money.id:
-        _no(f"the {name} was paid from another ledger")
     return runs
+
+
+def _place(folder):
+    """The same for each spelling of a folder, and for a link to it."""
+    try:
+        found = folder.stat()
+    except FileNotFoundError:
+        return folder.resolve()
+    return found.st_dev, found.st_ino
+
+
+def _all_paid(money, folders):
+    """The runs of all the folders, each folder once, are the runs that the ledger counts, and cost what it says was paid."""
+    runs = []
+    for folder in {_place(folder): folder for folder in folders}.values():
+        if any(path.name != madeof.NAME for path in folder.glob("*.json")):
+            runs += _paid(folder, "paid runs", money)[1]
+    asked, spent = len(runs), sum(cost for cost, *_ in runs)
+    if (asked, spent) != (money.asked, money.spent):
+        _no(
+            f"the ledger counts {money.asked} runs and {money.spent} millionths of a USD, and the folders that were named hold {asked} "
+            f"runs and {spent}")
 
 
 def _read_enough(runs, name):
@@ -75,11 +109,11 @@ def _read_enough(runs, name):
 
 def _left(now, money, saved, scored, missing):
     """How many of all scored runs are still to be made. `scored` are the folders of all scored sets, also of those not begun."""
-    folders = {folder.resolve() for folder in scored}
-    if saved.resolve() not in folders:
+    folders = {_place(folder): folder for folder in scored}
+    if _place(saved) not in folders:
         _no("the folder of this run is not among those of the scored runs")
     made = 0
-    for folder in folders:
+    for folder in folders.values():
         if any(path.name != madeof.NAME for path in folder.glob("*.json")):
             made += len(_record(folder, "scored runs", now, money))
     left = max(0, SCORED - made)
@@ -88,18 +122,32 @@ def _left(now, money, saved, scored, missing):
     return left
 
 
-def check(now, money, smoke, practice, saved, scored, missing):
-    """`now` is what the full run is made of, and `missing` is how many runs of this set have not been made."""
-    first = _record(smoke, "smoke test", now, money)
-    _read_enough(first, "smoke test")
-    by_smoke = max(cost for cost, *_ in first) * PLANNED
+def _smoke(now, money, smoke, practice):
+    """What the smoke test has to show, before the practice and again before the scored runs."""
+    if _place(smoke) == _place(practice):
+        _no("the smoke test and the practice are one folder")
+    runs = _record(smoke, "smoke test", now, money)
+    _read_enough(runs, "smoke test")
+    by_smoke = max(cost for cost, *_ in runs) * PLANNED
     if by_smoke > MOST_BY_SMOKE:
         _no(f"by the dearest run of the smoke test, {PLANNED} runs cost {by_smoke / 1_000_000:.2f} USD, more than {MOST_BY_SMOKE / 1_000_000:.2f}")
+
+
+def before_practice(now, money, smoke, practice, superseded):
+    """`superseded` are the folders of all other runs that were paid from this ledger."""
+    _smoke(now, money, smoke, practice)
+    _all_paid(money, [smoke, practice, *superseded])
+
+
+def check(now, money, smoke, practice, saved, scored, missing, superseded):
+    """`now` is what the full run is made of, and `missing` is how many runs of this set have not been made."""
+    _smoke(now, money, smoke, practice)
     second = _record(practice, "practice", now, money)
     _read_enough(second, "practice")
-    if {smoke.resolve(), practice.resolve()} & {folder.resolve() for folder in scored}:
+    if {_place(smoke), _place(practice)} & {_place(folder) for folder in scored}:
         _no("the smoke test or the practice is counted as a scored run")
     left = _left(now, money, saved, scored, missing)
+    _all_paid(money, [smoke, practice, *scored, *superseded])
     projected = money.spent + max(cost for cost, *_ in second) * left
     if projected > MOST_PROJECTED:
         _no(
