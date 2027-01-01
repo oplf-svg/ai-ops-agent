@@ -66,18 +66,41 @@ def _write(path, text):
 
 
 def _begun(path):
-    """What was noted when a run was begun and not saved: what had been paid before it, or why nothing may go on."""
+    """What was noted when a run was begun and not saved: why nothing may go on, or what had been paid and counted before it."""
     try:
         note = strict.loads(path.read_text(encoding="utf-8"), 1_000)
-        return (note["stop"], None) if "stop" in note else (None, int(note["spent"]))
+        return (note["stop"], None, None) if "stop" in note else (None, int(note["spent"]), int(note["asked"]))
     except (ValueError, KeyError, TypeError):
         raise Broken(f"{path.name} cannot be read") from None
 
 
-def _half_done(model, case, number, cost):
+def _half_done(model_name, case, number, cost):
     return json.dumps({
-        "case": case, "run": number, "model_asked": model.name, "models_said": [], "stop_reason": "error", "stopped": False, "calls": [],
+        "case": case, "run": number, "model_asked": model_name, "models_said": [], "stop_reason": "error", "stopped": False, "calls": [],
         "sent": [], "text": "", "cost": cost, "tokens": {"prompt": 0, "read": 0, "first": 0}})
+
+
+def _save_begun(folder, money):
+    """Saves the runs of a folder that were begun and never saved, so that what was paid for them can be seen. This needs nothing of
+    the code that began them.
+    """
+    for begun in sorted(folder.glob("*.begun")):
+        path = begun.with_suffix(".json")
+        if path.exists():
+            continue
+        made = madeof.read(folder)
+        if made["ledger"] != money.id:
+            continue
+        stop, spent, asked = _begun(begun)
+        if stop:
+            raise Broken(stop)
+        if money.asked == asked:
+            # The ledger did not get to count it, so nothing was sent, and it can be played as if it had not been begun.
+            begun.unlink()
+            continue
+        case, _, number = begun.stem.rpartition("-")
+        # Too much if another set was paid from the same ledger in between, which is the careful side.
+        _write(path, _half_done(made["model"], case, int(number), money.spent - spent))
 
 
 def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
@@ -93,10 +116,7 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
         _same(madeof.read(saved), now)
     else:
         _write(saved / madeof.NAME, json.dumps(now))
-    for path in saved.glob("*.begun"):
-        stop, _ = _begun(path)
-        if stop:
-            raise Broken(stop)
+    _save_begun(saved, money)
     errors = 0
     for case, recording in recordings.items():
         for number in range(1, runs + 1):
@@ -105,11 +125,7 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 continue
             model = model_for(case, number)
             _same(now, now | {"model": model.name})
-            if begun.exists():
-                # Too much if another set was paid from the same ledger in between, which is the careful side.
-                _write(path, _half_done(model, case, number, money.spent - _begun(begun)[1]))
-                continue
-            _write(begun, json.dumps({"spent": money.spent}))
+            _write(begun, json.dumps({"spent": money.spent, "asked": money.asked}))
             money.begin()
             try:
                 text = loop.run(model, recording, causes, runbooks, money, case, number)
@@ -122,29 +138,13 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 raise Broken(f"{MOST_ERRORS} errors in a row")
 
 
-def _save_begun(model, now, recordings, money, saved, runs):
-    """Saves the runs of this folder that were begun and never saved, as `play` would, so that the gate can count them."""
-    if not saved.exists() or not any(saved.iterdir()):
-        return
-    _same(madeof.read(saved), now)
-    for case in recordings:
-        for number in range(1, runs + 1):
-            path, begun = saved / f"{case}-{number}.json", saved / f"{case}-{number}.begun"
-            if path.exists() or not begun.exists():
-                continue
-            stop, before = _begun(begun)
-            if stop:
-                raise Broken(stop)
-            _write(path, _half_done(model, case, number, money.spent - before))
-
-
 def practise(model_for, recordings, causes, runbooks, money, saved, smoke, superseded=(), runs=RUNS):
     """The practice. It starts only if the saved runs of the smoke test show what eval/gates.py asks. `superseded` are the folders of
     all other runs that were paid from the ledger.
     """
-    model = model_for(next(iter(recordings)), 1)
-    now = _made_of(money, model, recordings, causes, runbooks)
-    _save_begun(model, now, recordings, money, saved, runs)
+    for folder in (saved, *superseded):
+        _save_begun(folder, money)
+    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
     gates.before_practice(now, money, smoke, saved, superseded)
     play(model_for, recordings, causes, runbooks, money, saved, runs)
 
@@ -154,9 +154,9 @@ def full(model_for, recordings, causes, runbooks, money, saved, smoke, practice,
     show what eval/gates.py asks. `scored` are the folders of all scored sets, this one too, and `superseded` those of all other
     runs that were paid from the ledger.
     """
-    model = model_for(next(iter(recordings)), 1)
-    now = _made_of(money, model, recordings, causes, runbooks)
-    _save_begun(model, now, recordings, money, saved, runs)
+    for folder in (saved, *superseded):
+        _save_begun(folder, money)
+    now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
     missing = sum(not (saved / f"{case}-{number}.json").exists() for case in recordings for number in range(1, runs + 1))
     gates.check(now, money, smoke, practice, saved, scored, missing, superseded)
     play(model_for, recordings, causes, runbooks, money, saved, runs)
