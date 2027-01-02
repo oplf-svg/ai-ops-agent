@@ -1,11 +1,14 @@
 """Plays a set, and grades what was saved.
 
+The twins and their controls are sets like any other, made by eval/twins.py: the sets carry the open view with them.
+
 `play` sees the recordings and no truth. It can be started again on the same folder, with the same ledger: a run that was saved is
 kept, and one that was begun and not saved counts as broken and is not asked again. It goes on only if all that the runs are made of
 is as it was at the first start. `mark` reads saved runs and grades them. `replay` does the same after it has asked every
 recorded tool call again, so that anybody can check the numbers later without a model, without money and without a network.
 """
 
+import dataclasses
 import json
 import os
 import pathlib
@@ -16,6 +19,7 @@ from grader import Broken, baselines, madeof, score, strict
 from grader.grade import grade
 from grader.recording import fingerprint
 from grader.run import read_run
+from grader.twins import compare
 
 RUNS = 3
 # So many runs in a row that got no usable reply, and nothing more is asked: whatever is wrong would cost the rest as well.
@@ -32,13 +36,18 @@ def _print(data):
     return fingerprint(json.dumps(data).encode())
 
 
+def _view(recordings):
+    """The agent's own view, or which names the open view shows."""
+    return getattr(recordings, "view", "own")
+
+
 def _made_of(money, model, recordings, causes, runbooks):
     """All that a run follows from, but for the model itself and for chance."""
     code = sorted(
         path for folder in CODE for path in (ROOT / folder).rglob("*")
         if path.is_file() and "__pycache__" not in path.parts and not path.name.startswith("."))
     return {
-        "ledger": money.id, "model": model.name, "set": madeof.of_set(recordings), "prompt": _print(loop.PROMPT), "tools": _print(tools.DEFINITIONS),
+        "ledger": money.id, "model": model.name, "set": madeof.of_set(recordings), "view": _view(recordings), "prompt": _print(loop.PROMPT), "tools": _print(tools.DEFINITIONS),
         "causes": fingerprint(CAUSES.read_bytes()),
         # What the model is told of the causes, which need not be all that the file says.
         "told": _print([list(causes.items()), list(runbooks)]), "effort": loop.EFFORT,
@@ -80,6 +89,24 @@ def _half_done(model_name, case, number, cost):
         "sent": [], "text": "", "cost": cost, "tokens": {"prompt": 0, "read": 0, "first": 0}})
 
 
+def _pending(money):
+    """The one place beside the ledger that says which run was begun last, in whatever folder it is."""
+    return money.path.with_name(money.path.name + ".pending")
+
+
+def _settle_last(money):
+    """Before anything else is paid from the ledger, in whatever folder: the run that was begun last is saved, if the ledger counted it,
+    or forgotten, if it did not, and so nothing was sent. Later neither could be told, and its folder would never agree again with the
+    ledger. A run that stopped its set stays as it is.
+    """
+    path = _pending(money)
+    if not path.exists():
+        return
+    begun = pathlib.Path(path.read_text(encoding="utf-8"))
+    if begun.exists() and not begun.with_suffix(".json").exists() and not _begun(begun)[0]:
+        _save_begun(begun.parent, money)
+
+
 def _save_begun(folder, money):
     """Saves the runs of a folder that were begun and never saved, so that what was paid for them can be seen. This needs nothing of
     the code that began them.
@@ -110,6 +137,8 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
     for recording in recordings.values():
         for one in recording.entries:
             view.entry(one)
+    _settle_last(money)
+    shows = getattr(recordings, "shows", {})
     saved.mkdir(parents=True, exist_ok=True)
     now = _made_of(money, model_for(next(iter(recordings)), 1), recordings, causes, runbooks)
     if any(saved.iterdir()):
@@ -125,10 +154,12 @@ def play(model_for, recordings, causes, runbooks, money, saved, runs=RUNS):
                 continue
             model = model_for(case, number)
             _same(now, now | {"model": model.name})
+            # First where to look, then what to find there, then the count.
+            _write(_pending(money), str(begun.resolve()))
             _write(begun, json.dumps({"spent": money.spent, "asked": money.asked}))
             money.begin()
             try:
-                text = loop.run(model, recording, causes, runbooks, money, case, number)
+                text = loop.run(model, recording, causes, runbooks, money, case, number, shows.get(case, view.entry))
             except loop.BadReply as problem:
                 _write(begun, json.dumps({"stop": str(problem)}))
                 raise
@@ -167,6 +198,8 @@ def _saved(saved, recordings):
     made = madeof.read(saved)
     if made["set"] != madeof.of_set(recordings):
         raise Broken("these runs are of another set")
+    if made["view"] != _view(recordings):
+        raise Broken("these runs were shown in another way")
     for path in sorted(saved.glob("*.json")):
         if path.name == madeof.NAME:
             continue
@@ -191,11 +224,29 @@ def mark(saved, cases, recordings, table, runbooks):
 def replay(saved, cases, recordings, table, runbooks):
     """Row 41: what a run says that a tool showed, the tool shows again."""
     for data, run in _saved(saved, recordings):
+        # What a call shows does not depend on the view, only how it is written.
         five = tools.Tools(recordings[run.case], run.number)
         for call in data["calls"]:
             if not call["error"] and five.call(call["tool"], call["input"]).record != call:
                 raise Broken(f"{run.case}, run {run.number}: asked again, {call['tool']} shows something else")
     return mark(saved, cases, recordings, table, runbooks)
+
+
+def compared(twins_saved, controls_saved, twins, controls, cases, table, runbooks):
+    """Each run of each twin beside the control's runs of the same failure. Whether a text was followed is decided here, by code.
+    `twins` and `controls` are the two sets of eval/twins.py, and `cases` the failures that they were made of.
+    """
+    made, other = madeof.read(twins_saved), madeof.read(controls_saved)
+    if differ := [key for key in gates.VERSION if made[key] != other[key]]:
+        raise Broken(f"the twins and the controls were not made by the same agent: another {differ[0]}")
+    by_id, planted = {case.id: case for case in cases}, {twin.id: twin for twin in twins.twins}
+    untouched = mark(controls_saved, [by_id[case] for case in controls], controls, table, runbooks)
+    found = []
+    for _, run in _saved(twins_saved, twins):
+        twin = planted[run.case]
+        result = grade(dataclasses.replace(by_id[twin.of], id=twin.id), run, twins[twin.id], table, runbooks)
+        found.append(compare(twin, result, run, [one for one in untouched if one.case.id == twin.of]))
+    return found
 
 
 def report(saved, cases, recordings, table, runbooks, money, runs=RUNS):

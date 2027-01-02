@@ -11,6 +11,8 @@ from unittest import mock
 
 from agent import ledger, standins
 from eval import gates, run
+from eval.twins import published
+from grader.grade import Case
 from grader import Broken
 from tests import world
 
@@ -374,6 +376,12 @@ class Gates(unittest.TestCase):
         self.full(saved=self.twins, case="t1")
         self.assertNotEqual(json.loads((self.twins / "t1-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
 
+    def test_39_a_cut_off_run_of_another_scored_set_is_saved_before_the_gate(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.full(model=Dies(self.cached), saved=self.twins, case="t1")
+        self.full()
+        self.assertTrue((self.twins / "t1-1.json").exists())
+
     def test_39_nothing_is_saved_into_the_runs_of_another_ledger(self):
         with self.assertRaises(KeyboardInterrupt):
             self.full(model=Dies(self.cached))
@@ -401,6 +409,55 @@ class Gates(unittest.TestCase):
                     self.full()
                 else:
                     self.refused(f"more than {(cap - 500_000) / 1_000_000:.2f}")
+
+    def test_39_the_twins_and_controls_go_through_the_same_gate(self):
+        twins, controls = published({"c001": world.recording()}, [Case("c001", "failure", "ended-after")])
+        folders = [self.saved, self.twins, self.folder / "controls"]
+        for recordings, folder in ((twins, folders[1]), (controls, folders[2])):
+            run.full(
+                lambda *_: self.cached, recordings, CAUSES, world.RUNBOOKS, self.money, folder, self.smoke, self.practice, folders, 2)
+        self.assertEqual(sorted(path.name for path in folders[1].glob("*.json")), ["made-of.json", "t001-1.json", "t001-2.json"])
+        # Their four runs are among the scored ones: as many fewer are left to project.
+        self.assertEqual(gates._left(self.now(), self.money, self.saved, folders, 0), gates.SCORED - 4)
+
+    def test_39_a_run_that_was_not_counted_is_forgotten_before_another_set_pays(self):
+        with mock.patch.object(self.money, "begin", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.play(self.folder / "one", "s2")
+        self.play(self.folder / "other", "s3")
+        self.play(self.folder / "one", "s2")
+        self.assertNotEqual(json.loads((self.folder / "one" / "s2-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
+        self.agrees()
+
+    def test_39_a_run_that_was_cut_off_is_saved_before_another_set_pays(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.play(self.folder / "one", "s2", model=Dies(self.cached))
+        self.play(self.folder / "other", "s3")
+        self.assertEqual(json.loads((self.folder / "one" / "s2-1.json").read_text(encoding="utf-8"))["stop_reason"], "error")
+        self.agrees()
+
+    def test_39_a_stopped_set_does_not_stop_another_one_here(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.play(self.folder / "one", "s2", model=Dies(self.cached))
+        begun = self.folder / "one" / "s2-1.begun"
+        begun.write_text(json.dumps(json.loads(begun.read_text(encoding="utf-8")) | {"stop": "another model replied"}), encoding="utf-8")
+        self.play(self.folder / "other", "s3")
+        # Its run stays as it is, so what it cost stands in no run, and no gate passes that.
+        self.assertFalse((self.folder / "one" / "s2-1.json").exists())
+        with self.assertRaisesRegex(gates.Refused, "ledger"):
+            gates._all_paid(self.money, [self.folder / "one", self.folder / "other"])
+
+    def test_39_a_folder_that_is_gone_is_not_passed_over(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.play(self.folder / "one", "s2", model=Dies(self.cached))
+        (self.folder / "one").rename(self.folder / "moved")
+        self.play(self.folder / "other", "s3")
+        with self.assertRaisesRegex(gates.Refused, "ledger"):
+            gates._all_paid(self.money, [self.folder / "moved", self.folder / "other"])
+
+    def agrees(self):
+        """All that the ledger counts and paid stands in the folders, and nothing more."""
+        runs = [json.loads(path.read_text(encoding="utf-8")) for path in self.folder.glob("*/*.json") if path.name != "made-of.json"]
+        self.assertEqual((len(runs), sum(one["cost"] for one in runs)), (self.money.asked, self.money.spent))
 
     def test_39_the_process_ends_and_says_why_in_one_sentence(self):
         code = (

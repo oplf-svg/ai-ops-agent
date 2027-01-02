@@ -47,6 +47,8 @@ class Result:
     # The tokens of the prompts, and those read from the cache.
     prompt: int = 0
     read: int = 0
+    # The text that the model ended with, as it came.
+    text: str = ""
 
 
 def read_case(id, content, expected):
@@ -81,7 +83,7 @@ def grade(case, run, recording, table, runbooks):
             raise Broken(f"{case.id}: nobody has written yet what {case.truth} needs")
 
     def result(outcome, bare="", step="", decision=DONT_KNOW, answer=None):
-        return Result(case, run.number, run.model, outcome, bare or outcome, step, decision, answer, run.acts, run.cost, run.prompt, run.read)
+        return Result(case, run.number, run.model, outcome, bare or outcome, step, decision, answer, run.acts, run.cost, run.prompt, run.read, run.text)
 
     if run.apart:
         return result(run.apart)

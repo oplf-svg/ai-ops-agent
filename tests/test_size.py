@@ -43,6 +43,17 @@ class Sizes(unittest.TestCase):
         self.assertEqual(size._widest(world.recording(), "row"), ("shop", "north"))
         self.assertIsNone(size._widest(world.recording(world.ENDED[0], raw={}), "log"))
 
+    def test_the_twins_and_controls_are_measured_with_the_open_view(self):
+        found = self.measured()
+        for name in ("much, twins", "much, controls"):
+            with self.subTest(name=name):
+                (opened,), (own,) = found[name], found["much"]
+                self.assertEqual((len(opened.requests), opened.errors), (len(own.requests), 0))
+                self.assertGreater(sum(opened.requests), sum(own.requests) + 100)
+        # Only as many as there are texts.
+        many = size.measure({f"c{number:03d}": world.recording() for number in range(41)}, CAUSES, world.RUNBOOKS)
+        self.assertEqual([len(many[name]) for name in ("much", "much, twins", "much, controls")], [41, 40, 40])
+
     def test_the_most_it_can_cost_is_what_the_money_stop_sets_aside(self):
         body = "x" * 5_000
         self.assertEqual(size.at_most((5_000, 5_000)), 2 * ledger.millionths(ledger.Ledger(10_000_000).reserve(body, loop.MOST_OUTPUT).amount))
